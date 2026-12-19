@@ -1,28 +1,30 @@
-DPMB CHYTAČ – první prototyp
+DPMB CHYTAČ – VERZE BEZ AI
 
-Co je hotové:
-- Mobilní rozhraní v červeno-zlatých barvách.
-- Přidání záznamu a fotografie z fotoaparátu/galerie.
-- Ruční zadání typu, modelu a evidenčního čísla.
-- Poznámka, datum a dobrovolná poloha.
-- Historie, vyhledávání a základní statistiky.
-- Lokální ukládání dat v prohlížeči.
-- Základ PWA instalace.
+Obsah:
+- index.html
+- style.css
+- app.js
+- manifest.webmanifest
+- sw.js
 
-Co zatím není hotové:
-- AI rozpoznání typu a evidenčního čísla.
-- Skutečná mapa s mapovými podklady.
-- Záloha/synchronizace mezi telefony a účty.
-- Publikace do Google Play a Apple App Store.
+NASAZENÍ
+1. Rozbal ZIP.
+2. V GitHub repozitáři otevři hlavní složku (main).
+3. Nahraď soubory index.html, style.css, app.js, manifest.webmanifest a sw.js.
+4. Smaž worker.js z repozitáře – tato verze ho nepotřebuje.
+5. Commitni změny a počkej na GitHub Pages.
 
-Spuštění:
-1. Nahraj obsah složky na hosting podporující HTTPS (např. GitHub Pages).
-2. Otevři adresu na Androidu nebo iPhonu.
-3. Android: menu prohlížeče > Přidat na plochu / Instalovat.
-4. iPhone: Safari > Sdílet > Přidat na plochu.
+ULOŽENÍ DAT A MIGRACE
+- Nové záznamy a fotografie se ukládají do IndexedDB v prohlížeči.
+- Při prvním spuštění se staré záznamy z localStorage automaticky zkopírují do IndexedDB.
+- Původní localStorage záznamy zůstávají zachované jako záloha.
+- Data jsou pouze v tomto zařízení/prohlížeči; nejsou synchronizována mezi zařízeními.
+- Před velkou aktualizací si doporučujeme uchovat kopii původního ZIPu.
 
-Poznámka:
-Pro kameru, polohu a instalaci PWA je potřeba HTTPS (nebo localhost).
-Záznamy jsou zatím pouze v daném zařízení a prohlížeči. Nejsou zálohované.
-Fotografie jsou uloženy lokálně; velké množství fotek může zaplnit úložiště.
-AI bude vyžadovat bezpečný serverový backend a připojení k modelu pro rozpoznání obrazu/OCR.
+BEZ AI
+- Žádné volání OpenAI ani Cloudflare Worker.
+- Žádný API klíč není potřeba.
+- Typ, výrobce/model a evidenční číslo se zadávají ručně.
+
+POZNÁMKA
+Mapa zatím vypisuje záznamy s GPS polohou a nabízí otevření polohy v OpenStreetMap.

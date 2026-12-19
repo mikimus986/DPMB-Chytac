@@ -33,7 +33,7 @@
     </section>
 
     <section class="view" id="addView">
-      <div class="page-heading"><p class="eyebrow">NOVÝ ZÁZNAM</p><h1>Co jsi potkal?</h1><p class="muted">Vyfoť vozidlo. Rozpoznávání AI bude napojeno v další fázi.</p></div>
+      <div class="page-heading"><p class="eyebrow">NOVÝ ZÁZNAM</p><h1>Co jsi potkal?</h1><p class="muted">Vyfoť vozidlo a ručně doplň jeho údaje do své sbírky.</p></div>
       <form id="recordForm" class="form-card">
         <label class="photo-picker" for="photoInput">
           <span class="camera-icon">📷</span><strong id="photoLabel">Vyfotit nebo vybrat fotografii</strong>
@@ -41,7 +41,6 @@
           <img id="photoPreview" alt="Náhled fotografie" hidden>
         </label>
         <input id="photoInput" type="file" accept="image/*" capture="environment" hidden>
-        <div class="ai-note"><span>✦</span><div><strong>AI rozpoznání – připravujeme</strong><small>V této první verzi údaje vyplníš ručně. Později AI navrhne typ a evidenční číslo.</small></div></div>
         <label>Typ vozidla
           <select id="vehicleType" required>
             <option value="">Vyber typ</option><option>Tramvaj</option><option>Trolejbus</option><option>Autobus</option><option>Jiné</option>
@@ -50,8 +49,8 @@
         <label>Výrobce a model
           <input id="model" placeholder="Např. Škoda 45T, SOR NS 12" required>
         </label>
-        <label> evidenční číslo
-          <input id="fleetNumber" placeholder="Např.  res" inputmode="numeric" required>
+        <label>Evidenční číslo
+          <input id="fleetNumber" placeholder="Např. 1901" inputmode="numeric" required>
         </label>
         <label>Místo spatření
           <input id="place" placeholder="Např. Česká, Hlavní nádraží">
@@ -67,7 +66,7 @@
 
     <section class="view" id="historyView">
       <div class="page-heading"><p class="eyebrow">MOJE SBÍRKA</p><h1>Historie spatření</h1></div>
-      <input id="searchInput" class="search" placeholder="⌕  Hledat evidenční číslo nebo typ…">
+      <input id="searchInput" class="search" placeholder="⌕  Hledat Evidenční číslo nebo typ…">
       <div id="historyList" class="record-list empty">Zatím nemáš žádné záznamy.</div>
     </section>
 
@@ -96,7 +95,7 @@
     <button class="nav-item" data-view="mapView"><span>⌖</span>Mapa</button>
     <button class="nav-item" data-view="statsView"><span>▥</span>Statistiky</button>
   </nav>
-  <dialog id="infoDialog"><h2>DPMB Chytač</h2><p>První testovací verze. Záznamy a fotografie se ukládají pouze v tomto zařízení. AI rozpoznávání, synchronizace a skutečná mapa zatím nejsou zapojené.</p><button class="primary" id="closeDialog">Rozumím</button></dialog>
+  <dialog id="infoDialog"><h2>DPMB Chytač</h2><p>Záznamy a fotografie se ukládají v tomto zařízení. Aplikace funguje bez AI a bez externího účtu.</p><button class="primary" id="closeDialog">Rozumím</button></dialog>
   <script src="app.js"></script>
 </body>
 </html>
