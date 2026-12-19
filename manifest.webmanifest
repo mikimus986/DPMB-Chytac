@@ -1,0 +1,11 @@
+{
+  "name": "DPMB Chytač",
+  "short_name": "Chytač",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f7f5f2",
+  "theme_color": "#a51f2b",
+  "lang": "cs",
+  "description": "Evidence spatřených vozidel brněnské MHD.",
+  "icons": []
+}

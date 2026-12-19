@@ -2,66 +2,101 @@
 <html lang="cs">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#101722">
-  <title>DPMA_IRIS – Odjezdy</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#a51f2b">
+  <meta name="description" content="DPMB Chytač – evidence spatřených vozidel brněnské MHD.">
+  <title>DPMB Chytač</title>
+  <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" href="#" aria-label="DPMA IRIS – úvod">
-      <span class="brand-mark">I</span>
-      <span><strong>DPMA_IRIS</strong><small>INFORMAČNÍ SYSTÉM DOPRAVY ANA</small></span>
-    </a>
-    <div class="top-status"><a href="admin.html" style="color:inherit;text-decoration:none;margin-right:16px">ADMINISTRACE ↗</a><span class="live-dot"></span> JÍZDNÍ ŘÁDY</div>
+    <div class="brand-mark">D</div>
+    <div><div class="brand">DPMB <span>CHYTAČ</span></div><div class="subtitle">Moje sbírka vozidel</div></div>
+    <button class="icon-btn" id="settingsBtn" aria-label="Informace">ⓘ</button>
   </header>
 
-  <main class="shell">
-    <section class="intro">
-      <div>
-        <p class="eyebrow">VEŘEJNÁ DOPRAVA · ANA</p>
-        <h1>Odjezdy ze zastávky</h1>
-        <p class="subheading">Vyber zastávku a zobraz si nejbližší spoje včetně jejich jízdního řádu a vozidla.</p>
+  <main>
+    <section class="view active" id="homeView">
+      <div class="welcome">
+        <p class="eyebrow">VÍTEJ ZPĚT</p>
+        <h1>Lov na vozidla<br><em>začíná.</em></h1>
+        <p class="muted">Zaznamenávej tramvaje, autobusy a trolejbusy, které potkáš v Brně.</p>
+        <button class="primary big" data-go="addView">＋ Přidat spatřené vozidlo</button>
       </div>
-      <div class="clock-card"><span>AKTUÁLNÍ ČAS</span><strong id="clock">--:--:--</strong><small id="today-label">Načítání data…</small></div>
+      <div class="stats-grid">
+        <article class="stat-card"><span>Celkem spatření</span><strong id="totalCount">0</strong><small>záznamů</small></article>
+        <article class="stat-card"><span>Různá vozidla</span><strong id="uniqueCount">0</strong><small>evidenčních čísel</small></article>
+      </div>
+      <div class="section-heading"><h2>Poslední spatření</h2><button class="text-btn" data-go="historyView">Zobrazit vše</button></div>
+      <div id="recentList" class="record-list empty">Zatím tu nic není. Přidej své první vozidlo!</div>
     </section>
 
-    <section class="search-panel">
-      <label for="stop-select">Vybraná zastávka</label>
-      <div class="search-row">
-        <div class="select-wrap"><span class="pin">⌖</span><select id="stop-select"></select></div>
-        <button id="refresh-btn" class="secondary-btn" type="button">Obnovit</button>
-      </div>
-      <div class="filters">
-        <label class="date-field">Datum <input type="date" id="date-select"></label>
-        <label class="check-field"><input type="checkbox" id="show-all"> Zobrazit i odjeté spoje</label>
-      </div>
+    <section class="view" id="addView">
+      <div class="page-heading"><p class="eyebrow">NOVÝ ZÁZNAM</p><h1>Co jsi potkal?</h1><p class="muted">Vyfoť vozidlo. Rozpoznávání AI bude napojeno v další fázi.</p></div>
+      <form id="recordForm" class="form-card">
+        <label class="photo-picker" for="photoInput">
+          <span class="camera-icon">📷</span><strong id="photoLabel">Vyfotit nebo vybrat fotografii</strong>
+          <small>Ideálně celý vůz a čitelné evidenční číslo</small>
+          <img id="photoPreview" alt="Náhled fotografie" hidden>
+        </label>
+        <input id="photoInput" type="file" accept="image/*" capture="environment" hidden>
+        <div class="ai-note"><span>✦</span><div><strong>AI rozpoznání – připravujeme</strong><small>V této první verzi údaje vyplníš ručně. Později AI navrhne typ a evidenční číslo.</small></div></div>
+        <label>Typ vozidla
+          <select id="vehicleType" required>
+            <option value="">Vyber typ</option><option>Tramvaj</option><option>Trolejbus</option><option>Autobus</option><option>Jiné</option>
+          </select>
+        </label>
+        <label>Výrobce a model
+          <input id="model" placeholder="Např. Škoda 45T, SOR NS 12" required>
+        </label>
+        <label> evidenční číslo
+          <input id="fleetNumber" placeholder="Např.  res" inputmode="numeric" required>
+        </label>
+        <label>Místo spatření
+          <input id="place" placeholder="Např. Česká, Hlavní nádraží">
+        </label>
+        <label>Poznámka
+          <textarea id="note" rows="3" placeholder="Např. linka 12, směr Technologický park…"></textarea>
+        </label>
+        <button class="secondary" type="button" id="locationBtn">◎ Použít aktuální polohu</button>
+        <p id="locationStatus" class="hint">Poloha je dobrovolná.</p>
+        <button class="primary big" type="submit">Uložit spatření</button>
+      </form>
     </section>
 
-    <section class="departures-section">
-      <div class="section-heading">
-        <div><p class="eyebrow">AKTUÁLNÍ ZASTÁVKA</p><h2 id="selected-stop-name">—</h2></div>
-        <span class="result-count" id="result-count">0 spojů</span>
-      </div>
-      <div id="departures" class="departures-list"></div>
-      <p class="data-note" id="data-note"></p>
+    <section class="view" id="historyView">
+      <div class="page-heading"><p class="eyebrow">MOJE SBÍRKA</p><h1>Historie spatření</h1></div>
+      <input id="searchInput" class="search" placeholder="⌕  Hledat evidenční číslo nebo typ…">
+      <div id="historyList" class="record-list empty">Zatím nemáš žádné záznamy.</div>
     </section>
 
-    <section class="info-strip">
-      <div class="info-icon">i</div>
-      <p>Časy a spoje v této ukázkové verzi jsou demonstrační. Skutečné jízdní řády, provozní kalendáře a vozidla se doplní do samostatných dat projektu.</p>
+    <section class="view" id="mapView">
+      <div class="page-heading"><p class="eyebrow">KDE JSI JE POTKAL</p><h1>Mapa spatření</h1><p class="muted">Záznamy s uloženou polohou se zobrazí zde.</p></div>
+      <div class="map-placeholder"><span>📍</span><strong>Mapa bude doplněna</strong><small>V další fázi přidáme mapu Brna s body spatření.</small></div>
+      <div id="mapList" class="record-list empty">Zatím nejsou uložená žádná místa.</div>
+    </section>
+
+    <section class="view" id="statsView">
+      <div class="page-heading"><p class="eyebrow">TVŮJ PŘEHLED</p><h1>Statistiky</h1></div>
+      <div class="stats-grid">
+        <article class="stat-card"><span>Tramvaje</span><strong id="tramCount">0</strong></article>
+        <article class="stat-card"><span>Trolejbusy</span><strong id="trolleyCount">0</strong></article>
+        <article class="stat-card"><span>Autobusy</span><strong id="busCount">0</strong></article>
+        <article class="stat-card"><span>Různá čísla</span><strong id="statsUnique">0</strong></article>
+      </div>
+      <div class="form-card"><h2>O tvé sbírce</h2><p class="muted">Statistiky se počítají z uložených záznamů v tomto zařízení.</p></div>
     </section>
   </main>
 
-  <dialog id="trip-dialog" class="trip-dialog">
-    <div class="dialog-head">
-      <div><p class="eyebrow">DETAIL SPOJE</p><h2 id="dialog-title">Linka —</h2></div>
-      <button id="close-dialog" class="close-btn" aria-label="Zavřít">×</button>
-    </div>
-    <div id="trip-detail"></div>
-  </dialog>
-  <footer><span>DPMA_IRIS</span><span>Samostatný informační systém DPMA</span></footer>
-  <script src="data.js"></script>
-  <script src="script.js"></script>
+  <nav class="bottom-nav">
+    <button class="nav-item active" data-view="homeView"><span>⌂</span>Domů</button>
+    <button class="nav-item" data-view="historyView"><span>▤</span>Historie</button>
+    <button class="nav-add" data-view="addView" aria-label="Přidat">＋</button>
+    <button class="nav-item" data-view="mapView"><span>⌖</span>Mapa</button>
+    <button class="nav-item" data-view="statsView"><span>▥</span>Statistiky</button>
+  </nav>
+  <dialog id="infoDialog"><h2>DPMB Chytač</h2><p>První testovací verze. Záznamy a fotografie se ukládají pouze v tomto zařízení. AI rozpoznávání, synchronizace a skutečná mapa zatím nejsou zapojené.</p><button class="primary" id="closeDialog">Rozumím</button></dialog>
+  <script src="app.js"></script>
 </body>
 </html>
