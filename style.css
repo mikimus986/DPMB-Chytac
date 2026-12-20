@@ -6,3 +6,6 @@ main{max-width:680px;margin:auto;padding:20px 17px 30px}.view{display:none}.view
 /* Doplňky verze bez AI */
 .status-note{font-size:12px;color:var(--muted);line-height:1.45;margin:0}
 .record-info{overflow-wrap:anywhere}
+
+/* Nové funkce: galerie, fotoaparát, úpravy a mapa */
+.photo-actions{display:flex;gap:9px;flex-wrap:wrap}.photo-actions button{flex:1;min-width:130px}.map{width:100%;height:390px;border:1px solid var(--line);border-radius:17px;overflow:hidden;background:#e8e4dc;margin:0 0 14px;z-index:1}.map-message{padding:24px;text-align:center;color:var(--muted);font-size:13px}.record-actions{display:flex;gap:14px;margin-top:7px}.record-actions .text-btn{padding:2px 0;font-size:12px}.record-actions .delete-btn{color:#9a3434}.edit-dialog{width:min(540px,calc(100% - 24px));max-width:540px;max-height:90vh;overflow:auto;padding:14px;background:var(--paper)}.edit-dialog .form-card{border:0;padding:8px}.dialog-heading{display:flex;justify-content:space-between;align-items:center}.dialog-heading h2{margin:0}.dialog-heading .text-btn{padding:8px}.record{align-items:flex-start}.record-info{padding-top:2px}.leaflet-popup-content{font-family:'DM Sans',sans-serif;line-height:1.5}.leaflet-container{font-family:'DM Sans',sans-serif}@media(max-width:430px){.map{height:330px}.photo-actions{flex-direction:column}.photo-actions button{width:100%}}

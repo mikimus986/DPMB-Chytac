@@ -40,7 +40,13 @@
           <small>Ideálně celý vůz a čitelné evidenční číslo</small>
           <img id="photoPreview" alt="Náhled fotografie" hidden>
         </label>
-        <input id="photoInput" type="file" accept="image/*" capture="environment" hidden>
+        <div class="photo-actions">
+          <button class="secondary" type="button" id="galleryBtn">▧ Vybrat z galerie</button>
+          <button class="secondary" type="button" id="cameraBtn">📷 Vyfotit</button>
+        </div>
+        <input id="photoInput" type="file" accept="image/*" hidden>
+        <input id="cameraInput" type="file" accept="image/*" capture="environment" hidden>
+        <p id="recognitionStatus" class="hint">Po výběru fotografie se aplikace pokusí určit typ vozidla. Rozpoznání můžeš kdykoliv opravit.</p>
         <label>Typ vozidla
           <select id="vehicleType" required>
             <option value="">Vyber typ</option><option>Tramvaj</option><option>Trolejbus</option><option>Autobus</option><option>Jiné</option>
@@ -72,7 +78,7 @@
 
     <section class="view" id="mapView">
       <div class="page-heading"><p class="eyebrow">KDE JSI JE POTKAL</p><h1>Mapa spatření</h1><p class="muted">Záznamy s uloženou polohou se zobrazí zde.</p></div>
-      <div class="map-placeholder"><span>📍</span><strong>Mapa bude doplněna</strong><small>V další fázi přidáme mapu Brna s body spatření.</small></div>
+      <div id="map" class="map"></div>
       <div id="mapList" class="record-list empty">Zatím nejsou uložená žádná místa.</div>
     </section>
 
@@ -95,7 +101,25 @@
     <button class="nav-item" data-view="mapView"><span>⌖</span>Mapa</button>
     <button class="nav-item" data-view="statsView"><span>▥</span>Statistiky</button>
   </nav>
-  <dialog id="infoDialog"><h2>DPMB Chytač</h2><p>Záznamy a fotografie se ukládají v tomto zařízení. Aplikace funguje bez AI a bez externího účtu.</p><button class="primary" id="closeDialog">Rozumím</button></dialog>
+  <dialog id="editDialog" class="edit-dialog">
+    <form id="editForm" class="form-card">
+      <div class="dialog-heading"><h2>Upravit spatření</h2><button type="button" class="text-btn" id="closeEdit">Zavřít</button></div>
+      <label>Typ vozidla<select id="editType" required><option>Tramvaj</option><option>Trolejbus</option><option>Autobus</option><option>Jiné</option></select></label>
+      <label>Výrobce a model<input id="editModel" required></label>
+      <label>Evidenční číslo<input id="editNumber" inputmode="numeric" required></label>
+      <label>Místo spatření<input id="editPlace" placeholder="Např. Česká"></label>
+      <label>Datum a čas<input id="editDate" type="datetime-local" required></label>
+      <label>Poznámka<textarea id="editNote" rows="3"></textarea></label>
+      <p class="hint" id="editGeoStatus">GPS poloha není nastavena.</p>
+      <div class="photo-actions"><button class="secondary" type="button" id="editLocationBtn">◎ Aktualizovat GPS</button><button class="secondary" type="button" id="clearLocationBtn">Odebrat GPS</button></div>
+      <button class="primary big" type="submit">Uložit změny</button>
+    </form>
+  </dialog>
+  <dialog id="infoDialog"><h2>DPMB Chytač</h2><p>Záznamy a fotografie se ukládají v tomto zařízení. Typ vozidla se zkouší určit obecným modelem běžícím v prohlížeči; není speciálně natrénovaný na vozidla DPMB a výsledek je nutné zkontrolovat. Mapa a rozpoznávání potřebují připojení k internetu. Bez API klíčů a externího AI účtu.</p><button class="primary" id="closeDialog">Rozumím</button></dialog>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1"></script>
   <script src="app.js"></script>
 </body>
 </html>
