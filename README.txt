@@ -1,25 +1,63 @@
-DPMB CHYTAC – ROZSIRENA VERZE BEZ API KLICU
+DPMB CHYTAČ – MÍSTNÍ SBÍRKA + VEŘEJNÉ VYHLEDÁVÁNÍ
 
-CO JE NOVE
-- Fotku lze vybrat z galerie nebo pořídit fotoaparátem.
-- Po načtení fotografie se zobrazí „Analyzujeme vozidlo...“. MobileNet zkusí odhadnout obecný typ a Tesseract OCR přečíst možné 3–4místné číslo.
-- Rozpoznávání používá obecný model MobileNet spuštěný v prohlížeči (TensorFlow.js). Nejde o model natrénovaný přímo na vozidla DPMB; může se splést nebo typ neurčit. Výsledek vždy zkontroluj a můžeš ho ručně změnit.
-- OCR může navrhnout číslo z fotografie, ale může zaměnit číslo linky nebo jiný nápis – vždy ho ověř. Konkrétní model vozidla se automaticky neurčuje; doplň ho ručně, protože obecný model není natrénovaný na vozový park DPMB.
-- Záznamy lze upravit: typ, model, evidenční číslo, místo, datum, poznámku i GPS polohu.
-- Interaktivní mapa zobrazuje GPS polohu i polohu nalezenou podle zadaného názvu místa. Místo se vyhledává v OpenStreetMap (Nominatim); pokud vyhledání selže, záznam zůstane uložený, ale bez mapového bodu.
-- Záznamy a fotografie se ukládají do IndexedDB v prohlížeči.
+CO APLIKACE UMÍ
+- Není potřeba registrace, heslo ani přihlášení. Hráč si pouze zvolí přezdívku.
+- Soukromé záznamy, fotografie, poznámky, GPS, historie a profil se ukládají do IndexedDB/localStorage v konkrétním zařízení a prohlížeči.
+- Veřejné spatření se odešle na server pouze po zaškrtnutí „Zveřejnit ve vyhledávání ostatních hráčů“.
+- Veřejný záznam obsahuje přezdívku, avatar, typ, model, evidenční číslo, text místa a datum. Fotografie, poznámka a GPS souřadnice se neposílají.
+- Veřejná stránka umožňuje vyhledávat spatření ostatních hráčů.
+- Profil umožňuje vybrat dopravní avatar, barvu a odemčený kosmetický doplněk.
+- Odměny se odemykají podle počtu různých evidenčních čísel v místní sbírce:
+  0 – Základní avatar
+  10 – Dopravní čepice
+  25 – Řidičská uniforma
+  45 – Zlatý odznak
+  70 – Speciální DP oděv
+  100 – Legendární doplněk
+- Opakované spatření stejného evidenčního čísla další odměnu nepřidá.
+- Analýza fotografie nejprve použije AI Cloudflare Worker; při výpadku zkusí místní MobileNet a OCR. Výsledek vždy zkontroluj.
 
-NASAZENI
+DŮLEŽITÉ K SOUKROMÍ
+- Soukromá sbírka se mezi zařízeními nesynchronizuje. Vymazání dat prohlížeče může odstranit místní sbírku.
+- Záznamy, které byly v předchozí verzi pouze v Supabase a nikdy se nestáhly do tohoto prohlížeče, se do nové místní sbírky automaticky nepřenesou. Předchozí přihlášená verze při běžném použití kopírovala cloudové záznamy do IndexedDB; pokud se tak stalo, zůstanou v zařízení.
+- Přezdívka není ověřený účet. Jiný hráč může použít stejnou přezdívku nebo se za ni vydávat.
+- Veřejné záznamy může vidět každý, kdo používá veřejné vyhledávání. Nezveřejňuj citlivé údaje ani přesnou adresu.
+- Veřejné spatření nelze v této verzi spravovat ani odstranit z profilu hráče. Před odesláním si údaje zkontroluj.
+- Pro veřejné vyhledávání a AI je potřeba internet.
+- Nikdy nevkládej Supabase service_role key ani OpenAI API key do souborů projektu nebo GitHubu.
+
+NASAZENÍ NA GITHUB PAGES
 1. Rozbal ZIP.
-2. V GitHub repozitáři nahraď soubory index.html, style.css, app.js, manifest.webmanifest a sw.js.
-3. Pokud v repozitáři zůstal worker.js, můžeš ho smazat – tato verze ho nepoužívá.
-4. Commitni změny a počkej na GitHub Pages.
-5. Po aktualizaci stránku obnov. Pokud se stále zobrazuje stará verze, zavři aplikaci a otevři ji znovu; Service Worker se aktualizuje automaticky.
+2. Nahraď v repozitáři všechny soubory ze ZIPu. Složka projektu musí obsahovat index.html v kořeni.
+3. Commitni změny a počkej na GitHub Pages.
+4. Aplikace už nepoužívá Supabase Auth ani supabase-config.js. Staré tabulky profiles/sightings ani starý login Worker nemaž – tato verze je pouze přestane používat.
 
-DULEZITE
-- Nejsou potřeba OpenAI, Cloudflare Worker ani API klíče.
-- Při prvním rozpoznávání se z internetu stáhne TensorFlow.js, MobileNet a Tesseract OCR. Poté může prohlížeč model dočasně uchovat v cache; dostupnost závisí na prohlížeči a připojení.
-- Mapa načítá mapové dlaždice z OpenStreetMap, takže také potřebuje internet.
-- Fotografie a záznamy zůstávají v konkrétním zařízení/prohlížeči. Nejsou automaticky synchronizovány mezi telefonem a počítačem.
-- Poloha je dobrovolná a pro automatické získání GPS musí být stránka otevřena přes HTTPS a uživatel musí povolit přístup k poloze.
-- Původní záznamy v localStorage se při prvním spuštění kopírují do IndexedDB; původní data zůstávají jako záloha.
+NASTAVENÍ VEŘEJNÉ DATABÁZE
+1. V Supabase otevři SQL Editor.
+2. Obsah souboru public-sightings.sql vlož do editoru a spusť.
+3. Tím vznikne tabulka public_sightings. Veřejný klient k ní nemá přímý přístup.
+
+AKTUALIZACE CLOUDFLARE WORKERU
+Aplikace používá existující Worker:
+https://dpmb-chytac-ai.mikimus9.workers.dev
+
+1. V Cloudflare otevři Workers & Pages → dpmb-chytac-ai.
+2. Nahraď kód Workeru obsahem worker.js a nasaď novou verzi.
+3. V Settings → Variables and Secrets nastav:
+   - ALLOWED_ORIGIN = https://mikimus986.github.io
+   - SUPABASE_URL = https://gxqgwyiluyfppapjjlhn.supabase.co
+   - OPENAI_MODEL = gpt-4.1-mini (volitelné)
+4. Jako Cloudflare Secrets nastav:
+   - OPENAI_API_KEY = tvůj OpenAI API klíč
+   - SUPABASE_SERVICE_ROLE_KEY = Supabase service_role secret key
+5. Tajné klíče nikam neposílej a nevkládej je do GitHubu. Nastavení účtů a případné placené služby musí spravovat rodič/zákonný zástupce.
+6. V Cloudflare nastav rate limiting pro Worker, zejména pro POST /public-sightings a /analyze. CORS samo o sobě není ochrana proti zneužití.
+
+KDYŽ NEFUNGUJE VEŘEJNÉ VYHLEDÁVÁNÍ
+- Zkontroluj, zda byla spuštěna SQL migrace public-sightings.sql.
+- Zkontroluj proměnné a Secrets Workeru.
+- Ověř, že ALLOWED_ORIGIN je přesně https://mikimus986.github.io.
+- Po změně Workeru počkej na nasazení a obnov aplikaci.
+
+POZNÁMKA K AI
+AI může chybně určit typ, model nebo evidenční číslo. Číslo nikdy neukládá bez kontroly hráčem. Kvalita rozpoznání závisí na ostrosti, světle, úhlu a velikosti vozidla na fotografii.

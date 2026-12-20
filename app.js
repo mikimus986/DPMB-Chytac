@@ -1,53 +1,79 @@
-
-// DPMB Chytač – osobní evidence vozidel, mapa a orientační rozpoznání.
-// Účty: uživatelské jméno + heslo, bez skutečného e-mailu.
-// Každý přihlášený uživatel načítá pouze vlastní záznamy ze Supabase.
-
-const DB_NAME = "dpmb_chytac_db", DB_VERSION = 1, STORE = "records";
+// DPMB Chytač – místní sbírka, veřejné sdílení, profil a rozpoznávání vozidel.
+const DB_NAME = "dpmb_chytac_db";
+const DB_VERSION = 1;
+const STORE = "records";
 const LEGACY_KEY = "dpmb_chytac_records_v1";
-const LOGIN_WORKER_URL = (
-  window.DPMB_LOGIN_WORKER ||
-  "https://dpmb-chytac-login.mikimus9.workers.dev"
-).replace(/\/+$/, "");
+const USER_KEY = "dpmb_chytac_username_v1";
+const PROFILE_KEY = "dpmb_chytac_profile_v1";
+const WORKER_URL = String(window.DPMB_WORKER_URL || "").replace(/\/+$/, "");
 
 let records = [], photoData = "", geo = null, db, map, mapMarkers = [];
-let editingId = null, editGeo = null, authUser = null, cloudReady = false;
+let editingId = null, editGeo = null;
+let profile = {
+  username: "",
+  avatar: "🚎",
+  color: "#a51f2b",
+  accessory: "none"
+};
 const $ = id => document.getElementById(id);
-const sb = window.supabaseClient;
 
-// Supabase vyžaduje e-mailový identifikátor.
-// Použijeme interní adresu, na kterou se neposílají skutečné e-maily.
-function usernameToInternalEmail(username) {
-  return `${username.toLowerCase()}@accounts.dpmb-chytac.invalid`;
+const REWARDS = [
+  { id: "basic", count: 0, name: "Základní avatar", icon: "🙂", description: "Dostupný od začátku." },
+  { id: "cap", count: 10, name: "Dopravní čepice", icon: "🧢", description: "Za 10 různých vozidel." },
+  { id: "uniform", count: 25, name: "Řidičská uniforma", icon: "👔", description: "Za 25 různých vozidel." },
+  { id: "gold", count: 45, name: "Zlatý odznak", icon: "🏅", description: "Za 45 různých vozidel." },
+  { id: "dp", count: 70, name: "Speciální DP oděv", icon: "🚍", description: "Za 70 různých vozidel." },
+  { id: "legend", count: 100, name: "Legendární doplněk", icon: "⭐", description: "Za 100 různých vozidel." }
+];
+const AVATARS = ["🚋", "🚎", "🚌", "🚍", "🚉", "🚦", "🚏", "🚲"];
+const ACCESSORY_ICONS = {
+  none: "",
+  cap: "🧢",
+  uniform: "👔",
+  gold: "🏅",
+  dp: "🚍",
+  legend: "⭐"
+};
+
+function loadProfile() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(PROFILE_KEY) || "{}");
+    profile = { ...profile, ...saved };
+  } catch {}
+  profile.username = localStorage.getItem(USER_KEY) || profile.username || "";
+  if (!AVATARS.includes(profile.avatar)) profile.avatar = "🚎";
+  if (!/^#[0-9a-f]{6}$/i.test(profile.color)) profile.color = "#a51f2b";
+  if (!ACCESSORY_ICONS.hasOwnProperty(profile.accessory)) profile.accessory = "none";
+}
+
+function saveProfile() {
+  localStorage.setItem(USER_KEY, profile.username);
+  localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
 }
 
 function openDatabase() {
   return new Promise((resolve, reject) => {
-    const r = indexedDB.open(DB_NAME, DB_VERSION);
-    r.onupgradeneeded = () => {
-      if (!r.result.objectStoreNames.contains(STORE)) {
-        r.result.createObjectStore(STORE, { keyPath: "id" });
+    const request = indexedDB.open(DB_NAME, DB_VERSION);
+    request.onupgradeneeded = () => {
+      if (!request.result.objectStoreNames.contains(STORE)) {
+        request.result.createObjectStore(STORE, { keyPath: "id" });
       }
     };
-    r.onsuccess = () => resolve(r.result);
-    r.onerror = () => reject(r.error);
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
   });
 }
 
 async function dbGetAll() {
-  if (authUser && cloudReady) return loadCloudRecords();
-
   return new Promise((resolve, reject) => {
-    const r = db.transaction(STORE, "readonly")
+    const request = db.transaction(STORE, "readonly")
       .objectStore(STORE).getAll();
-    r.onsuccess = () => resolve(r.result || []);
-    r.onerror = () => reject(r.error);
+    request.onsuccess = () => resolve(request.result || []);
+    request.onerror = () => reject(request.error);
   });
 }
 
 async function dbPut(item) {
-  if (authUser && cloudReady) await saveCloudRecord(item);
-
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE, "readwrite");
     tx.objectStore(STORE).put(item);
@@ -58,12 +84,6 @@ async function dbPut(item) {
 }
 
 async function dbDelete(id) {
-  if (authUser && cloudReady) {
-    const { error } = await sb.from("sightings")
-      .delete().eq("id", String(id));
-    if (error) throw error;
-  }
-
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE, "readwrite");
     tx.objectStore(STORE).delete(id);
@@ -85,244 +105,201 @@ function showApp() {
   $("topbar").hidden = false;
   $("appMain").hidden = false;
   $("bottomNav").hidden = false;
-  $("accountName").textContent =
-    authUser?.user_metadata?.username || "Můj účet";
+  $("accountName").textContent = profile.username || "Hráč";
 }
 
-$("authSwitch").onclick = () => {
-  const signup = $("signupForm").hidden;
-  $("signupForm").hidden = !signup;
-  $("loginForm").hidden = signup;
-  $("authTitle").textContent = signup ? "Registrace" : "Přihlášení";
-  $("authDescription").textContent = signup
-    ? "Vytvoř si vlastní účet a soukromou sbírku."
-    : "Přihlas se do své osobní sbírky vozidel.";
-  $("authSwitch").textContent = signup
-    ? "Už máš účet? Přihlas se"
-    : "Nemáš účet? Zaregistruj se";
-  $("authStatus").textContent = "";
-};
-
-// REGISTRACE – pouze uživatelské jméno a heslo.
-$("signupForm").addEventListener("submit", async e => {
-  e.preventDefault();
-
-  const btn = e.submitter;
-  btn.disabled = true;
-  $("authStatus").textContent = "Vytvářím účet…";
-
-  const username = $("signupUsername").value.trim().toLowerCase();
-  const password = $("signupPassword").value;
-  const email = usernameToInternalEmail(username);
-
-  try {
-    if (!/^[a-z0-9_]{3,24}$/.test(username)) {
-      throw new Error(
-        "Uživatelské jméno musí mít 3–24 znaků. Použij písmena bez diakritiky, čísla a podtržítko."
-      );
-    }
-
-    if (password.length < 8) {
-      throw new Error("Heslo musí mít alespoň 8 znaků.");
-    }
-
-    const { data, error } = await sb.auth.signUp({
-      email,
-      password,
-      options: {
-        data: { username }
-      }
-    });
-
-    if (error) {
-      if (
-        error.message?.toLowerCase().includes("duplicate") ||
-        error.message?.toLowerCase().includes("unique")
-      ) {
-        throw new Error("Toto uživatelské jméno už někdo používá.");
-      }
-      throw error;
-    }
-
-    if (data.session) {
-      $("authStatus").textContent = "Účet byl vytvořen. Přihlašuji tě…";
-    } else {
-      $("authStatus").textContent =
-        "Účet byl vytvořen. Nyní se přihlas svým uživatelským jménem a heslem.";
-      $("signupForm").reset();
-      $("authSwitch").click();
-    }
-  } catch (err) {
-    console.error("Registrace:", err);
-    $("authStatus").textContent =
-      err.message || "Registrace se nezdařila.";
-  } finally {
-    btn.disabled = false;
+$("setupForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  const username = $("setupUsername").value.trim();
+  if (!/^[A-Za-z0-9_]{3,24}$/.test(username)) {
+    $("authStatus").textContent = "Jméno musí mít 3–24 znaků: písmena bez diakritiky, čísla nebo podtržítko.";
+    return;
   }
-});
-
-// PŘIHLÁŠENÍ – Worker převede uživatelské jméno na interní účet.
-$("loginForm").addEventListener("submit", async e => {
-  e.preventDefault();
-
-  const btn = e.submitter;
-  btn.disabled = true;
-  $("authStatus").textContent = "Přihlašuji…";
-
-  try {
-    const username = $("loginUsername").value.trim().toLowerCase();
-    const password = $("loginPassword").value;
-
-    if (!/^[a-z0-9_]{3,24}$/.test(username)) {
-      throw new Error("Zkontroluj uživatelské jméno.");
-    }
-
-    const response = await fetch(`${LOGIN_WORKER_URL}/login`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ username, password })
-    });
-
-    const payload = await response.json();
-
-    if (!response.ok) {
-      throw new Error(
-        payload.error || "Přihlášení se nezdařilo."
-      );
-    }
-
-    const { data, error } = await sb.auth.setSession({
-      access_token: payload.access_token,
-      refresh_token: payload.refresh_token
-    });
-
-    if (error) throw error;
-
-    authUser = data.user;
-    await enterApp();
-  } catch (err) {
-    console.error("Přihlášení:", err);
-    $("authStatus").textContent =
-      err.message || "Přihlášení se nezdařilo.";
-  } finally {
-    btn.disabled = false;
-  }
-});
-
-// ODHLÁŠENÍ
-$("logoutBtn").onclick = async () => {
-  await sb.auth.signOut();
-  authUser = null;
-  cloudReady = false;
-  records = [];
-  render();
-  showAuth("Byl(a) jsi odhlášen(a).");
-};
-
-// ULOŽENÍ DO SOUKROMÉ DATABÁZE
-async function saveCloudRecord(item) {
-  let photo_path = item.photo_path || null;
-
-  if (item.photo && item.photo.startsWith("data:")) {
-    const blob = await (await fetch(item.photo)).blob();
-    photo_path = `${authUser.id}/${item.id}.jpg`;
-
-    const { error } = await sb.storage
-      .from("sighting-photos")
-      .upload(photo_path, blob, {
-        contentType: "image/jpeg",
-        upsert: true
-      });
-
-    if (error) throw error;
-  }
-
-  const row = {
-    id: String(item.id),
-    user_id: authUser.id,
-    vehicle_type: item.type,
-    model: item.model,
-    fleet_number: item.number,
-    place: item.place,
-    latitude: item.geo?.lat ?? null,
-    longitude: item.geo?.lon ?? null,
-    photo_path,
-    note: item.note,
-    created_at: item.date,
-    updated_at: new Date().toISOString()
-  };
-
-  const { error } = await sb.from("sightings").upsert(row);
-  if (error) throw error;
-}
-
-// NAČTENÍ POUZE VLASTNÍCH ZÁZNAMŮ
-async function loadCloudRecords() {
-  const { data, error } = await sb.from("sightings")
-    .select("*")
-    .order("created_at", { ascending: false });
-
-  if (error) throw error;
-
-  const out = [];
-
-  for (const row of data || []) {
-    let photo = "";
-
-    if (row.photo_path) {
-      const { data: img } = await sb.storage
-        .from("sighting-photos")
-        .createSignedUrl(row.photo_path, 3600);
-
-      photo = img?.signedUrl || "";
-    }
-
-    out.push({
-      id: row.id,
-      type: row.vehicle_type || "Jiné",
-      model: row.model || "",
-      number: row.fleet_number || "",
-      place: row.place || "",
-      note: row.note || "",
-      photo,
-      photo_path: row.photo_path || null,
-      date: row.created_at,
-      geo: row.latitude != null && row.longitude != null
-        ? { lat: row.latitude, lon: row.longitude }
-        : null
-    });
-  }
-
-  return out;
-}
-
-async function enterApp() {
+  profile.username = username;
+  saveProfile();
   showApp();
-  cloudReady = true;
+  records = await dbGetAll();
+  records.sort((a, b) => new Date(b.date) - new Date(a.date));
+  render();
+});
 
-  try {
-    records = await loadCloudRecords();
+$("profileTopBtn").onclick = () => showView("profileView");
 
-    for (const r of records) {
-      await new Promise((resolve, reject) => {
-        const tx = db.transaction(STORE, "readwrite");
-        tx.objectStore(STORE).put(r);
-        tx.oncomplete = resolve;
-        tx.onerror = () => reject(tx.error);
-      });
-    }
-
-    records.sort((a, b) => new Date(b.date) - new Date(a.date));
-    render();
-  } catch (err) {
-    cloudReady = false;
-    showAuth(
-      "Nepodařilo se načíst tvoje záznamy: " +
-      (err.message || "chyba databáze")
-    );
-    throw err;
-  }
+function uniqueVehicleCount() {
+  return new Set(records
+    .map(record => String(record.number || "").trim().toLowerCase())
+    .filter(Boolean)
+  ).size;
 }
+
+function unlockedRewards() {
+  const count = uniqueVehicleCount();
+  return REWARDS.filter(reward => reward.count <= count);
+}
+
+function renderAvatar() {
+  const icon = $("avatarIcon");
+  const accessory = $("avatarAccessoryPreview");
+  const preview = $("avatarPreview");
+  if (!icon || !accessory || !preview) return;
+  icon.textContent = profile.avatar;
+  accessory.textContent = ACCESSORY_ICONS[profile.accessory] || "";
+  preview.style.background = profile.color;
+  $("accountName").textContent = profile.username || "Hráč";
+}
+
+function renderProfile() {
+  const count = uniqueVehicleCount();
+  const unlocked = unlockedRewards();
+  $("profileVehicleCount").textContent = count;
+  $("accountNameProfile").textContent = profile.username || "Tvůj profil";
+  $("nextRewardText").textContent = count >= 100
+    ? "Máš odemčené všechny kosmetické odměny!"
+    : `Další odměna: ${REWARDS.find(r => r.count > count)?.name || "—"} (${REWARDS.find(r => r.count > count)?.count || 0} vozidel)`;
+
+  const accessorySelect = $("avatarAccessory");
+  const current = profile.accessory;
+  accessorySelect.innerHTML = '<option value="none">Bez doplňku</option>';
+  unlocked.filter(r => r.id !== "basic").forEach(reward => {
+    const option = document.createElement("option");
+    option.value = reward.id;
+    option.textContent = `${reward.icon} ${reward.name}`;
+    accessorySelect.appendChild(option);
+  });
+  accessorySelect.value = unlocked.some(r => r.id === current) ? current : "none";
+  $("profileUsername").value = profile.username;
+  $("avatarStyle").value = profile.avatar;
+  $("avatarColor").value = profile.color;
+  $("avatarAccessory").value = accessorySelect.value;
+
+  const rewardList = $("rewardList");
+  rewardList.innerHTML = "";
+  REWARDS.forEach(reward => {
+    const isUnlocked = count >= reward.count;
+    const row = document.createElement("div");
+    row.className = `reward-row${isUnlocked ? " unlocked" : " locked"}`;
+    row.innerHTML = `<span class="reward-icon">${reward.icon}</span><span class="reward-copy"><strong>${reward.name}</strong><small>${reward.count === 0 ? "Od začátku" : `${reward.count} různých vozidel`} · ${reward.description}</small></span><span class="reward-state">${isUnlocked ? "Odemčeno ✓" : "🔒"}</span>`;
+    rewardList.appendChild(row);
+  });
+  renderAvatar();
+}
+
+["avatarStyle", "avatarColor", "avatarAccessory"].forEach(id => {
+  $(id).addEventListener("change", () => {
+    profile.avatar = $("avatarStyle").value;
+    profile.color = $("avatarColor").value;
+    profile.accessory = $("avatarAccessory").value;
+    renderAvatar();
+  });
+});
+
+$("profileForm").addEventListener("submit", event => {
+  event.preventDefault();
+  const username = $("profileUsername").value.trim();
+  if (!/^[A-Za-z0-9_]{3,24}$/.test(username)) {
+    alert("Uživatelské jméno musí mít 3–24 znaků: písmena bez diakritiky, čísla nebo podtržítko.");
+    return;
+  }
+  profile.username = username;
+  profile.avatar = $("avatarStyle").value;
+  profile.color = $("avatarColor").value;
+  profile.accessory = $("avatarAccessory").value;
+  saveProfile();
+  renderProfile();
+  alert("Profil byl uložen v tomto zařízení.");
+});
+
+async function workerRequest(path, options = {}) {
+  if (!WORKER_URL) {
+    throw new Error("Není nastavená adresa Cloudflare Workeru.");
+  }
+  const response = await fetch(`${WORKER_URL}${path}`, {
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...(options.headers || {})
+    }
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(payload.error || `Server vrátil chybu ${response.status}.`);
+  return payload;
+}
+
+async function publishSighting(item) {
+  return workerRequest("/public-sightings", {
+    method: "POST",
+    body: JSON.stringify({
+      username: profile.username,
+      avatar: profile.avatar,
+      avatar_color: profile.color,
+      accessory: profile.accessory,
+      vehicle_type: item.type,
+      model: item.model,
+      fleet_number: item.number,
+      place: item.place,
+      spotted_on: item.date
+    })
+  });
+}
+
+function renderPublicResults(items) {
+  const target = $("publicResults");
+  target.innerHTML = "";
+  if (!items.length) {
+    target.className = "record-list empty";
+    target.textContent = "Nic jsme nenašli. Zkus jiné hledání.";
+    return;
+  }
+  target.className = "record-list";
+  items.forEach(item => {
+    const row = document.createElement("article");
+    row.className = "public-record";
+    const color = /^#[0-9a-f]{6}$/i.test(item.avatar_color || "") ? item.avatar_color : "#a51f2b";
+    const avatar = AVATARS.includes(item.avatar) ? item.avatar : "🚎";
+    const accessory = ACCESSORY_ICONS[item.accessory] || "";
+    const date = item.spotted_on ? new Date(item.spotted_on).toLocaleDateString("cs-CZ") : "";
+    row.innerHTML = `
+      <div class="public-player-avatar" style="background:${color}"><span>${avatar}</span><small>${accessory}</small></div>
+      <div class="record-info">
+        <strong>${escapeHtml(item.fleet_number || "Bez čísla")} · ${escapeHtml(item.model || "Model neuveden")}</strong>
+        <small>${escapeHtml(item.vehicle_type || "Typ neuveden")} · ${escapeHtml(date)}</small>
+        <small>${escapeHtml(item.place || "Místo neuvedeno")}</small>
+        <p>Hráč: <strong>${escapeHtml(item.username || "Neznámý")}</strong></p>
+      </div>`;
+    target.appendChild(row);
+  });
+}
+
+$("publicSearchForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  const button = $("publicSearchButton");
+  button.disabled = true;
+  $("publicResults").className = "record-list empty";
+  $("publicResults").textContent = "Vyhledávám veřejná spatření…";
+  try {
+    const query = $("publicSearchInput").value.trim();
+    const result = await workerRequest(`/public-sightings?q=${encodeURIComponent(query)}`);
+    renderPublicResults(result.results || []);
+  } catch (error) {
+    $("publicResults").className = "record-list empty";
+    $("publicResults").textContent = `${error.message} Zkontroluj připojení k internetu.`;
+  } finally {
+    button.disabled = false;
+  }
+});
+
+function showView(id) {
+  document.querySelectorAll(".view").forEach(view =>
+    view.classList.toggle("active", view.id === id)
+  );
+  document.querySelectorAll(".nav-item").forEach(button =>
+    button.classList.toggle("active", button.dataset.view === id)
+  );
+  window.scrollTo({ top: 0, behavior: "smooth" });
+  if (id === "mapView") setTimeout(renderMap, 100);
+  if (id === "profileView") renderProfile();
+}
+
 
 async function migrateLegacyRecords() {
   let old = [];
@@ -357,20 +334,6 @@ async function migrateLegacyRecords() {
     LEGACY_KEY + "_migrated",
     new Date().toISOString()
   );
-}
-
-function showView(id) {
-  document.querySelectorAll(".view").forEach(v =>
-    v.classList.toggle("active", v.id === id)
-  );
-
-  document.querySelectorAll(".nav-item").forEach(b =>
-    b.classList.toggle("active", b.dataset.view === id)
-  );
-
-  window.scrollTo({ top: 0, behavior: "smooth" });
-
-  if (id === "mapView") setTimeout(renderMap, 100);
 }
 
 document.querySelectorAll("[data-view]").forEach(b =>
@@ -574,50 +537,79 @@ async function readFleetNumber(dataUrl) {
 
 async function analyzeVehicle(dataUrl) {
   const status = $("recognitionStatus");
-  status.textContent = "Analyzujeme vozidlo...";
+  status.textContent = "Analyzuji fotografii…";
 
+  let aiResult = null;
+  let aiError = "";
+  try {
+    const payload = await workerRequest("/analyze", {
+      method: "POST",
+      body: JSON.stringify({ image: dataUrl })
+    });
+    aiResult = payload.result || null;
+  } catch (error) {
+    aiError = error.message || "AI analýza není dostupná.";
+    console.warn("AI analýza:", error);
+  }
+
+  if (aiResult) {
+    const type = ["Tramvaj", "Trolejbus", "Autobus"].includes(aiResult.vehicle_type)
+      ? aiResult.vehicle_type : "";
+    const confidence = Number(aiResult.confidence) || 0;
+    const numberConfidence = Number(aiResult.fleet_number_confidence) || 0;
+    const fleetNumber = String(aiResult.fleet_number || "").trim();
+    const model = [aiResult.manufacturer, aiResult.model]
+      .filter(Boolean).join(" ").trim();
+
+    const notes = [];
+    if (type && confidence >= 0.35) {
+      $("vehicleType").value = type;
+      notes.push(`Typ: ${type} (jistota AI ${Math.round(confidence * 100)} %).`);
+    } else {
+      notes.push("Typ vozidla není dostatečně jistý – vyber ho ručně.");
+    }
+    if (model && confidence >= 0.45 && !$("model").value.trim()) {
+      $("model").value = model;
+      notes.push(`Možný model: ${model}.`);
+    }
+    if (fleetNumber && numberConfidence >= 0.65 && /^\d{3,4}$/.test(fleetNumber)) {
+      $("fleetNumber").value = fleetNumber;
+      notes.push(`Možné evidenční číslo: ${fleetNumber} – ověř ho na fotografii.`);
+    } else {
+      notes.push("Evidenční číslo nebylo přečteno s dostatečnou jistotou – zadej ho ručně.");
+    }
+    if (aiResult.visible_evidence) {
+      notes.push(`Viditelné znaky: ${String(aiResult.visible_evidence).slice(0, 240)}`);
+    }
+    notes.push("AI může chybovat. Před uložením zkontroluj všechny navržené údaje.");
+    status.textContent = notes.join(" ");
+    return;
+  }
+
+  // Záložní rozpoznávání v prohlížeči, pokud není AI Worker dostupný.
+  status.textContent = "AI není dostupná, zkouším místní rozpoznávání…";
   const results = await Promise.allSettled([
     recognizeType(dataUrl),
     readFleetNumber(dataUrl)
   ]);
-
-  const typeResult =
-    results[0].status === "fulfilled" ? results[0].value : null;
-
-  const numberResult =
-    results[1].status === "fulfilled" ? results[1].value : "";
+  const typeResult = results[0].status === "fulfilled" ? results[0].value : null;
+  const numberResult = results[1].status === "fulfilled" ? results[1].value : "";
 
   const notes = [];
-
   if (typeResult?.type) {
     $("vehicleType").value = typeResult.type;
-    notes.push(
-      `Typ: ${typeResult.type} (orientační shoda ${Math.round(
-        typeResult.confidence * 100
-      )} %)`
-    );
+    notes.push(`Typ: ${typeResult.type} (orientační shoda ${Math.round(typeResult.confidence * 100)} %).`);
   } else {
     notes.push("Typ se nepodařilo určit – vyber ho ručně.");
   }
-
   if (numberResult) {
     $("fleetNumber").value = numberResult;
-    notes.push(
-      `Možné evidenční číslo: ${numberResult} – ověř, zda nejde o číslo linky.`
-    );
+    notes.push(`Možné evidenční číslo: ${numberResult} – ověř, zda nejde o číslo linky.`);
   } else {
     notes.push("Evidenční číslo se nepodařilo přečíst – zadej ho ručně.");
   }
-
-  if (!$("model").value.trim()) {
-    $("model").placeholder =
-      "Model nelze z této analýzy určit – doplň ručně";
-  }
-
-  notes.push(
-    "Konkrétní model doplň ručně; rozpoznávač není natrénovaný na vozidla DPMB."
-  );
-
+  if (aiError) notes.push("Pokročilá AI analýza nebyla dostupná.");
+  notes.push("Místní model není natrénovaný na vozidla DPMB; výsledek vždy zkontroluj.");
   status.textContent = notes.join(" ");
 }
 
@@ -716,10 +708,7 @@ function fillList(node, arr, empty) {
 }
 
 function render() {
-  const unique = new Set(
-    records.map(r => String(r.number || "").trim().toLowerCase())
-      .filter(Boolean)
-  ).size;
+  const unique = uniqueVehicleCount();
 
   $("totalCount").textContent = records.length;
   $("uniqueCount").textContent = unique;
@@ -730,6 +719,7 @@ function render() {
     records.filter(r => r.type === "Trolejbus").length;
   $("busCount").textContent =
     records.filter(r => r.type === "Autobus").length;
+  renderProfile();
 
   fillList(
     $("recentList"),
@@ -856,6 +846,20 @@ $("recordForm").addEventListener("submit", async e => {
 
     await dbPut(item);
     records.unshift(item);
+
+    let publicMessage = "";
+    if ($("publishRecord").checked) {
+      try {
+        const published = await publishSighting(item);
+        item.publicId = published.result?.id || null;
+        await dbPut(item);
+        publicMessage = " Záznam byl také zveřejněn ve vyhledávání ostatních hráčů.";
+      } catch (shareError) {
+        console.warn("Veřejné sdílení:", shareError);
+        publicMessage = " Záznam je uložen soukromě, ale zveřejnění se nepodařilo: " + shareError.message;
+      }
+    }
+
     e.target.reset();
     photoData = "";
     geo = null;
@@ -867,11 +871,11 @@ $("recordForm").addEventListener("submit", async e => {
     $("recognitionStatus").textContent =
       "Po výběru fotografie se zobrazí průběh analýzy.";
 
-    $("locationStatus").textContent = place
+    $("locationStatus").textContent = (place
       ? (resolvedGeo
         ? "Místo bylo nalezeno a přidáno na mapu."
         : "Záznam uložen. Místo se nepodařilo najít na mapě.")
-      : "Poloha je dobrovolná.";
+      : "Poloha je dobrovolná.") + publicMessage;
 
     render();
     showView("historyView");
@@ -1045,60 +1049,34 @@ async function renderMap() {
   setTimeout(() => map.invalidateSize(), 80);
 }
 
-// START APLIKACE
+
+// START APLIKACE – bez registrace a bez přihlašování.
 async function start() {
   try {
     if (!("indexedDB" in window)) {
-      throw new Error("Prohlížeč nepodporuje IndexedDB.");
+      throw new Error("Prohlížeč nepodporuje místní ukládání IndexedDB.");
     }
-
-    if (!sb) {
-      throw new Error("Supabase se nenačetl. Obnov stránku.");
-    }
-
+    loadProfile();
     db = await openDatabase();
     await migrateLegacyRecords();
+    records = await dbGetAll();
+    records.sort((a, b) => new Date(b.date) - new Date(a.date));
 
-    const { data } = await sb.auth.getSession();
-    authUser = data.session?.user || null;
-
-    if (authUser) {
-      await enterApp();
+    if (profile.username) {
+      showApp();
+      render();
     } else {
       showAuth();
     }
-  } catch (err) {
-    console.error("Inicializace:", err);
-    showAuth(
-      "Aplikaci se nepodařilo spustit: " +
-      (err.message || "chyba")
-    );
+  } catch (error) {
+    console.error("Inicializace:", error);
+    showAuth("Aplikaci se nepodařilo spustit: " + (error.message || "chyba"));
   }
 }
 
-sb.auth.onAuthStateChange(async (_event, session) => {
-  if (session?.user && !authUser) {
-    authUser = session.user;
-
-    try {
-      await enterApp();
-    } catch (e) {
-      console.error(e);
-    }
-  } else if (!session) {
-    authUser = null;
-    cloudReady = false;
-    records = [];
-    showAuth();
-  }
-});
-
 start();
 
-if (
-  "serviceWorker" in navigator &&
-  location.protocol.startsWith("http")
-) {
+if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
   navigator.serviceWorker.register("./sw.js")
-    .catch(err => console.error("Service Worker:", err));
+    .catch(error => console.error("Service Worker:", error));
 }
