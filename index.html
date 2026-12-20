@@ -10,13 +10,33 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header class="topbar">
+  <header class="topbar" id="topbar" hidden>
     <div class="brand-mark">D</div>
     <div><div class="brand">DPMB <span>CHYTAČ</span></div><div class="subtitle">Moje sbírka vozidel</div></div>
-    <button class="icon-btn" id="settingsBtn" aria-label="Informace">ⓘ</button>
+    <div class="header-actions"><span id="accountName" class="account-name"></span><button class="icon-btn" id="logoutBtn" aria-label="Odhlásit">↪</button><button class="icon-btn" id="settingsBtn" aria-label="Informace">ⓘ</button></div>
   </header>
 
-  <main>
+  <section id="authView" class="auth-view">
+    <div class="auth-card">
+      <p class="eyebrow">DPMB CHYTAČ</p>
+      <h1 id="authTitle">Přihlášení</h1>
+      <p class="muted" id="authDescription">Přihlas se do své osobní sbírky vozidel.</p>
+      <form id="loginForm">
+        <label>Uživatelské jméno<input id="loginUsername" autocomplete="username" required minlength="3" maxlength="24"></label>
+        <label>Heslo<input id="loginPassword" type="password" autocomplete="current-password" required minlength="8"></label>
+        <button class="primary big" type="submit">Přihlásit se</button>
+      </form>
+      <form id="signupForm" hidden>
+        <label>Uživatelské jméno<input id="signupUsername" autocomplete="username" required minlength="3" maxlength="24" pattern="[A-Za-z0-9_]+" placeholder="Např. dpmb_fan"></label>
+        <label>E-mail<input id="signupEmail" type="email" autocomplete="email" required></label>
+        <label>Heslo<input id="signupPassword" type="password" autocomplete="new-password" required minlength="8"></label>
+        <button class="primary big" type="submit">Vytvořit účet</button>
+      </form>
+      <p id="authStatus" class="hint" role="status" aria-live="polite"></p>
+      <button id="authSwitch" class="text-btn" type="button">Nemáš účet? Zaregistruj se</button>
+    </div>
+  </section>
+  <main id="appMain" hidden>
     <section class="view active" id="homeView">
       <div class="welcome">
         <p class="eyebrow">VÍTEJ ZPĚT</p>
@@ -94,7 +114,7 @@
     </section>
   </main>
 
-  <nav class="bottom-nav">
+  <nav class="bottom-nav" id="bottomNav" hidden>
     <button class="nav-item active" data-view="homeView"><span>⌂</span>Domů</button>
     <button class="nav-item" data-view="historyView"><span>▤</span>Historie</button>
     <button class="nav-add" data-view="addView" aria-label="Přidat">＋</button>
@@ -121,6 +141,8 @@
   <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1"></script>
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="supabase-config.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

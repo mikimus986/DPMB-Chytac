@@ -3,13 +3,71 @@
 // bez OpenAI API, účtu nebo API klíče.
 const DB_NAME = "dpmb_chytac_db", DB_VERSION = 1, STORE = "records";
 const LEGACY_KEY = "dpmb_chytac_records_v1";
-let records = [], photoData = "", geo = null, db, map, mapMarkers = [], editingId = null, editGeo = null;
+let records = [], photoData = "", geo = null, db, map, mapMarkers = [], editingId = null, editGeo = null, authUser = null, cloudReady = false;
 const $ = id => document.getElementById(id);
 
 function openDatabase(){return new Promise((resolve,reject)=>{const r=indexedDB.open(DB_NAME,DB_VERSION);r.onupgradeneeded=()=>{if(!r.result.objectStoreNames.contains(STORE))r.result.createObjectStore(STORE,{keyPath:"id"});};r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});}
-function dbGetAll(){return new Promise((resolve,reject)=>{const r=db.transaction(STORE,"readonly").objectStore(STORE).getAll();r.onsuccess=()=>resolve(r.result||[]);r.onerror=()=>reject(r.error);});}
-function dbPut(item){return new Promise((resolve,reject)=>{const tx=db.transaction(STORE,"readwrite");tx.objectStore(STORE).put(item);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});}
-function dbDelete(id){return new Promise((resolve,reject)=>{const tx=db.transaction(STORE,"readwrite");tx.objectStore(STORE).delete(id);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});}
+async function dbGetAll(){
+  if(authUser && cloudReady) return loadCloudRecords();
+  return new Promise((resolve,reject)=>{const r=db.transaction(STORE,"readonly").objectStore(STORE).getAll();r.onsuccess=()=>resolve(r.result||[]);r.onerror=()=>reject(r.error);});
+}
+async function dbPut(item){
+  if(authUser && cloudReady) await saveCloudRecord(item);
+  return new Promise((resolve,reject)=>{const tx=db.transaction(STORE,"readwrite");tx.objectStore(STORE).put(item);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});
+}
+async function dbDelete(id){
+  if(authUser && cloudReady){const {error}=await window.supabaseClient.from("sightings").delete().eq("id",String(id));if(error)throw error;}
+  return new Promise((resolve,reject)=>{const tx=db.transaction(STORE,"readwrite");tx.objectStore(STORE).delete(id);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});
+}
+
+const sb=window.supabaseClient;
+function showAuth(message=""){ $("authView").hidden=false;$("topbar").hidden=true;$("appMain").hidden=true;$("bottomNav").hidden=true;$("authStatus").textContent=message; }
+function showApp(){ $("authView").hidden=true;$("topbar").hidden=false;$("appMain").hidden=false;$("bottomNav").hidden=false;$("accountName").textContent=authUser?.user_metadata?.username||authUser?.email||""; }
+$("authSwitch").onclick=()=>{const signup=$("signupForm").hidden;$("signupForm").hidden=!signup;$("loginForm").hidden=signup;$("authTitle").textContent=signup?"Registrace":"Přihlášení";$("authDescription").textContent=signup?"Vytvoř si vlastní účet a soukromou sbírku.":"Přihlas se do své osobní sbírky vozidel.";$("authSwitch").textContent=signup?"Už máš účet? Přihlas se":"Nemáš účet? Zaregistruj se";$("authStatus").textContent="";};
+$("signupForm").addEventListener("submit",async e=>{
+ e.preventDefault();const btn=e.submitter;btn.disabled=true;
+ const username=$("signupUsername").value.trim().toLowerCase(),email=$("signupEmail").value.trim(),password=$("signupPassword").value;
+ try{
+  if(!/^[a-z0-9_]{3,24}$/.test(username))throw new Error("Uživatelské jméno může mít 3–24 znaků: písmena bez diakritiky, čísla a podtržítko.");
+  const {data,error}=await sb.auth.signUp({email,password,options:{data:{username}}});
+  if(error)throw error;
+  $("authStatus").textContent=data.session?"Účet byl vytvořen.":"Účet byl vytvořen. Potvrď registraci odkazem v e-mailu a potom se přihlas.";
+ }catch(err){$("authStatus").textContent=err.message||"Registrace se nezdařila.";}finally{btn.disabled=false;}
+});
+$("loginForm").addEventListener("submit",async e=>{
+ e.preventDefault();const btn=e.submitter;btn.disabled=true;$("authStatus").textContent="Přihlašuji…";
+ try{
+  const response=await fetch(window.DPMB_LOGIN_WORKER+"/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:$("loginUsername").value,password:$("loginPassword").value})});
+  const payload=await response.json();if(!response.ok)throw new Error(payload.error||"Přihlášení se nezdařilo.");
+  const {data,error}=await sb.auth.setSession({access_token:payload.access_token,refresh_token:payload.refresh_token});
+  if(error)throw error;authUser=data.user;await enterApp();
+ }catch(err){$("authStatus").textContent=err.message||"Přihlášení se nezdařilo.";}finally{btn.disabled=false;}
+});
+$("logoutBtn").onclick=async()=>{await sb.auth.signOut();authUser=null;cloudReady=false;records=[];render();showAuth("Byl(a) jsi odhlášen(a).");};
+async function saveCloudRecord(item){
+ let photo_path=item.photo_path||null;
+ if(item.photo && item.photo.startsWith("data:")){
+  const blob=await (await fetch(item.photo)).blob();photo_path=`${authUser.id}/${item.id}.jpg`;
+  const {error}=await sb.storage.from("sighting-photos").upload(photo_path,blob,{contentType:"image/jpeg",upsert:true});if(error)throw error;
+ }
+ const row={id:String(item.id),user_id:authUser.id,vehicle_type:item.type,model:item.model,fleet_number:item.number,place:item.place,latitude:item.geo?.lat??null,longitude:item.geo?.lon??null,photo_path,note:item.note,created_at:item.date,updated_at:new Date().toISOString()};
+ const {error}=await sb.from("sightings").upsert(row);if(error)throw error;
+}
+async function loadCloudRecords(){
+ const {data,error}=await sb.from("sightings").select("*").order("created_at",{ascending:false});if(error)throw error;
+ const out=[];
+ for(const row of data||[]){
+  let photo="";
+  if(row.photo_path){const {data:img}=await sb.storage.from("sighting-photos").createSignedUrl(row.photo_path,3600);photo=img?.signedUrl||"";}
+  out.push({id:row.id,type:row.vehicle_type||"Jiné",model:row.model||"",number:row.fleet_number||"",place:row.place||"",note:row.note||"",photo,photo_path:row.photo_path||null,date:row.created_at,geo:row.latitude!=null&&row.longitude!=null?{lat:row.latitude,lon:row.longitude}:null});
+ }
+ return out;
+}
+async function enterApp(){
+ showApp();cloudReady=true;
+ try{records=await loadCloudRecords();for(const r of records)await new Promise((resolve,reject)=>{const tx=db.transaction(STORE,"readwrite");tx.objectStore(STORE).put(r);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});records.sort((a,b)=>new Date(b.date)-new Date(a.date));render();}
+ catch(err){cloudReady=false;showAuth("Nepodařilo se načíst tvoje záznamy: "+(err.message||"chyba databáze"));throw err;}
+}
 async function migrateLegacyRecords(){let old=[];try{old=JSON.parse(localStorage.getItem(LEGACY_KEY)||"[]");}catch{}if(!Array.isArray(old)||!old.length)return;const existing=await dbGetAll(),ids=new Set(existing.map(x=>String(x.id)));for(const r of old)if(!ids.has(String(r.id)))await dbPut({...r,id:r.id??Date.now()+Math.random(),type:r.type||"Jiné",model:r.model||"",number:r.number||"",place:r.place||"",note:r.note||"",photo:r.photo||"",date:r.date||new Date().toISOString(),geo:r.geo||null});localStorage.setItem(LEGACY_KEY+"_migrated",new Date().toISOString());}
 function showView(id){document.querySelectorAll(".view").forEach(v=>v.classList.toggle("active",v.id===id));document.querySelectorAll(".nav-item").forEach(b=>b.classList.toggle("active",b.dataset.view===id));window.scrollTo({top:0,behavior:"smooth"});if(id==="mapView")setTimeout(renderMap,100);}
 document.querySelectorAll("[data-view]").forEach(b=>b.addEventListener("click",()=>showView(b.dataset.view)));
@@ -133,5 +191,7 @@ function openEdit(r){editingId=r.id;editGeo=r.geo?{...r.geo}:null;$("editType").
 $("closeEdit").onclick=()=>$("editDialog").close();$("editLocationBtn").onclick=()=>setCurrentLocation(editGeo||(editGeo={}),$("editGeoStatus"));$("clearLocationBtn").onclick=()=>{editGeo=null;$("editGeoStatus").textContent="GPS poloha byla odebrána.";};
 $("editForm").addEventListener("submit",async e=>{e.preventDefault();const i=records.findIndex(r=>r.id===editingId);if(i<0)return;const old=records[i],newPlace=$("editPlace").value.trim();let resolvedEditGeo=editGeo?{...editGeo}:null;if(resolvedEditGeo?.source==="place-name"&&newPlace!==old.place)resolvedEditGeo=null;if(!resolvedEditGeo&&newPlace)resolvedEditGeo=await resolvePlaceCoordinates(newPlace,null,$("editGeoStatus"));const updated={...old,type:$("editType").value,model:$("editModel").value.trim(),number:$("editNumber").value.trim(),place:newPlace,date:new Date($("editDate").value).toISOString(),note:$("editNote").value.trim(),geo:resolvedEditGeo};try{await dbPut(updated);records[i]=updated;records.sort((a,b)=>new Date(b.date)-new Date(a.date));$("editDialog").close();render();}catch(err){alert("Změny se nepodařilo uložit.");console.error(err);}});
 async function renderMap(){if(!window.L){$("map").innerHTML='<div class="map-message">Mapová knihovna se nenačetla. Zkontroluj připojení k internetu.</div>';return;}if(!map){map=L.map("map").setView([49.1951,16.6068],12);L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);}mapMarkers.forEach(m=>m.remove());mapMarkers=[];for(const r of records){if(!r.geo&&r.place&&!r._geocodeTried){r._geocodeTried=true;const found=await resolvePlaceCoordinates(r.place,null,null);if(found){r.geo=found;try{await dbPut(r);}catch(err){console.warn(err);}}}}const located=records.filter(r=>r.geo&&Number.isFinite(Number(r.geo.lat))&&Number.isFinite(Number(r.geo.lon)));located.forEach(r=>{const marker=L.marker([r.geo.lat,r.geo.lon]).addTo(map);marker.bindPopup(`<strong>${escapeHtml(r.number||"Bez čísla")} · ${escapeHtml(r.model||r.type)}</strong><br>${escapeHtml(r.place||"Místo neuvedeno")}<br>${escapeHtml(fmtDate(r.date))}`);mapMarkers.push(marker);});if(located.length){const bounds=L.latLngBounds(located.map(r=>[r.geo.lat,r.geo.lon]));map.fitBounds(bounds,{padding:[25,25],maxZoom:15});}else map.setView([49.1951,16.6068],12);setTimeout(()=>map.invalidateSize(),80);}
-async function start(){try{if(!("indexedDB"in window))throw new Error("Prohlížeč nepodporuje IndexedDB.");db=await openDatabase();await migrateLegacyRecords();records=await dbGetAll();records.sort((a,b)=>new Date(b.date)-new Date(a.date));render();}catch(err){console.error("Databáze:",err);alert("Aplikaci se nepodařilo otevřít úložiště záznamů. Zkus stránku obnovit.");}}
+async function start(){try{if(!("indexedDB"in window))throw new Error("Prohlížeč nepodporuje IndexedDB.");if(!sb)throw new Error("Supabase se nenačetl. Obnov stránku.");db=await openDatabase();await migrateLegacyRecords();const {data}=await sb.auth.getSession();authUser=data.session?.user||null;if(authUser){await enterApp();}else showAuth();}catch(err){console.error("Inicializace:",err);showAuth("Aplikaci se nepodařilo spustit: "+(err.message||"chyba"));}}
+sb.auth.onAuthStateChange(async(_event,session)=>{if(session?.user && !authUser){authUser=session.user;try{await enterApp();}catch(e){console.error(e);}}else if(!session){authUser=null;cloudReady=false;showAuth();}});
+
 start();if("serviceWorker"in navigator&&location.protocol.startsWith("http"))navigator.serviceWorker.register("./sw.js").catch(err=>console.error("Service Worker:",err));
