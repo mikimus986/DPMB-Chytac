@@ -18,24 +18,120 @@ $("settingsBtn").onclick=()=>$("infoDialog").showModal();$("closeDialog").onclic
 function compressImage(dataUrl,maxSize=1500,quality=.76){return new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>{const scale=Math.min(1,maxSize/Math.max(img.width,img.height)),c=document.createElement("canvas");c.width=Math.max(1,Math.round(img.width*scale));c.height=Math.max(1,Math.round(img.height*scale));const ctx=c.getContext("2d");if(!ctx)return reject(new Error("Nelze zpracovat fotografii."));ctx.drawImage(img,0,0,c.width,c.height);try{resolve(c.toDataURL("image/jpeg",quality));}catch(e){reject(e);}};img.onerror=()=>reject(new Error("Fotografii se nepodařilo načíst."));img.src=dataUrl;});}
 function readFile(file){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=()=>reject(r.error);r.readAsDataURL(file);});}
 $("galleryBtn").onclick=()=>$("photoInput").click();$("cameraBtn").onclick=()=>$("cameraInput").click();
-async function handlePhoto(file){if(!file)return;if(!file.type.startsWith("image/")){alert("Vyber prosím obrazový soubor.");return;}$("photoLabel").textContent="Zpracovávám fotografii…";$("recognitionStatus").textContent="Načítám fotografii…";try{photoData=await compressImage(await readFile(file));$("photoPreview").src=photoData;$("photoPreview").hidden=false;$("photoLabel").textContent=file.name;await recognizeVehicleType(photoData);}catch(e){photoData="";$("photoLabel").textContent="Fotografii se nepodařilo načíst.";$("recognitionStatus").textContent=e.message||"Zkus jinou fotografii.";}}
-$("photoInput").addEventListener("change",e=>handlePhoto(e.target.files?.[0]));$("cameraInput").addEventListener("change",e=>handlePhoto(e.target.files?.[0]));
+async function handlePhoto(file){
+  if(!file)return;
+  if(!file.type.startsWith("image/")){alert("Vyber prosím obrazový soubor.");return;}
+  photoData="";$("photoLabel").textContent="Zpracovávám fotografii…";
+  $("recognitionStatus").textContent="Analyzujeme vozidlo...";
+  try{
+    photoData=await compressImage(await readFile(file));
+    $("photoPreview").src=photoData;$("photoPreview").hidden=false;$("photoLabel").textContent=file.name;
+    await analyzeVehicle(photoData);
+  }catch(e){
+    console.error(e);photoData="";$("photoLabel").textContent="Fotografii se nepodařilo načíst.";
+    $("recognitionStatus").textContent=e.message||"Analýza se nepodařila. Údaje můžeš zadat ručně.";
+  }
+}
+$("photoInput").addEventListener("change",e=>handlePhoto(e.target.files?.[0]));
+$("cameraInput").addEventListener("change",e=>handlePhoto(e.target.files?.[0]));
 let mobileNetModel=null,modelLoading=null;
-async function getClassifier(){if(!window.mobilenet||!window.tf)throw new Error("Klasifikační model není dostupný. Zkontroluj připojení k internetu.");if(mobileNetModel)return mobileNetModel;if(!modelLoading)modelLoading=window.mobilenet.load({version:2,alpha:1.0});mobileNetModel=await modelLoading;return mobileNetModel;}
-async function recognizeVehicleType(dataUrl){const status=$("recognitionStatus");status.textContent="Rozpoznávám typ vozidla… (první načtení může chvíli trvat)";try{const model=await getClassifier(),img=new Image();await new Promise((res,rej)=>{img.onload=res;img.onerror=rej;img.src=dataUrl;});const predictions=await model.classify(img,8);const joined=predictions.map(p=>p.className.toLowerCase()).join(" | ");let type="",matched="";if(/streetcar|tramcar|tramway/.test(joined)){type="Tramvaj";matched=predictions.find(p=>/streetcar|tramcar|tramway/i.test(p.className))?.className||"";}else if(/trolleybus|trolley bus/.test(joined)){type="Trolejbus";matched=predictions.find(p=>/trolleybus|trolley bus/i.test(p.className))?.className||"";}else if(/bus|minibus|school bus|passenger van/.test(joined)){type="Autobus";matched=predictions.find(p=>/bus|minibus|passenger van/i.test(p.className))?.className||"";}if(type){$("vehicleType").value=type;const best=predictions.find(p=>p.className===matched);const pct=best?Math.round(best.probability*100):0;status.textContent=`Návrh: ${type} (${pct}% jistota modelu). Zkontroluj a případně oprav. Rozpoznání není zaručené.`;}else{status.textContent="Typ se nepodařilo spolehlivě určit. Vyber ho prosím ručně.";}}catch(e){console.warn("Rozpoznání:",e);status.textContent="Automatické rozpoznání není dostupné. Typ můžeš vybrat ručně.";}}
+async function getClassifier(){
+  if(!window.mobilenet||!window.tf)throw new Error("Klasifikační model není dostupný. Zkontroluj připojení k internetu.");
+  if(mobileNetModel)return mobileNetModel;
+  if(!modelLoading)modelLoading=window.mobilenet.load({version:2,alpha:1.0});
+  mobileNetModel=await modelLoading;return mobileNetModel;
+}
+async function recognizeType(dataUrl){
+  const model=await getClassifier(),img=new Image();
+  await new Promise((res,rej)=>{img.onload=res;img.onerror=rej;img.src=dataUrl;});
+  const predictions=await model.classify(img,12);
+  const ranked=predictions.map(p=>({label:p.className.toLowerCase(),probability:p.probability}));
+  const find=patterns=>ranked.find(p=>patterns.some(re=>re.test(p.label)));
+  const tram=find([/streetcar/,/tramcar/,/tramway/]);
+  const trolley=find([/trolleybus/,/trolley bus/]);
+  const bus=find([/minibus/,/school bus/,/passenger van/,/^bus /,/\bbus\b/]);
+  // ImageNet MobileNet does not reliably distinguish trolleybuses from buses.
+  const best=[{type:"Tramvaj",p:tram},{type:"Trolejbus",p:trolley},{type:"Autobus",p:bus}].filter(x=>x.p).sort((a,b)=>b.p.probability-a.p.probability)[0];
+  if(!best||best.p.probability<0.08)return {type:"",confidence:0,labels:predictions.map(p=>p.className)};
+  return {type:best.type,confidence:best.p.probability,labels:predictions.map(p=>p.className)};
+}
+async function readFleetNumber(dataUrl){
+  if(!window.Tesseract)throw new Error("OCR knihovna není dostupná.");
+  const result=await Tesseract.recognize(dataUrl,"eng",{logger:m=>{
+    if(m.status==="recognizing text")$("recognitionStatus").textContent=`Analyzujeme vozidlo... čtení nápisů ${Math.round((m.progress||0)*100)} %`;
+  }});
+  const text=result.data?.text||"";
+  const candidates=[...text.matchAll(/\b\d{3,4}\b/g)].map(m=>m[0]);
+  const counts=new Map();candidates.forEach(n=>counts.set(n,(counts.get(n)||0)+1));
+  return [...counts.entries()].sort((a,b)=>b[1]-a[1])[0]?.[0]||"";
+}
+async function analyzeVehicle(dataUrl){
+  const status=$("recognitionStatus");status.textContent="Analyzujeme vozidlo...";
+  const results=await Promise.allSettled([recognizeType(dataUrl),readFleetNumber(dataUrl)]);
+  const typeResult=results[0].status==="fulfilled"?results[0].value:null;
+  const numberResult=results[1].status==="fulfilled"?results[1].value:"";
+  const notes=[];
+  if(typeResult?.type){$("vehicleType").value=typeResult.type;notes.push(`Typ: ${typeResult.type} (orientační shoda ${Math.round(typeResult.confidence*100)} %)`);}
+  else notes.push("Typ se nepodařilo určit – vyber ho ručně.");
+  if(numberResult){$("fleetNumber").value=numberResult;notes.push(`Možné evidenční číslo: ${numberResult} – ověř, zda nejde o číslo linky.`);}
+  else notes.push("Evidenční číslo se nepodařilo přečíst – zadej ho ručně.");
+  // General-purpose ImageNet models cannot identify exact DPMB vehicle models.
+  if(!$("model").value.trim())$("model").placeholder="Model nelze z této analýzy určit – doplň ručně";
+  notes.push("Konkrétní model doplň ručně; rozpoznávač není natrénovaný na vozidla DPMB.");
+  status.textContent=notes.join(" ");
+}
+
 function setCurrentLocation(target,statusEl){if(!navigator.geolocation){statusEl.textContent="Tento prohlížeč polohu nepodporuje.";return;}statusEl.textContent="Zjišťuji polohu…";navigator.geolocation.getCurrentPosition(pos=>{target.lat=pos.coords.latitude;target.lon=pos.coords.longitude;statusEl.textContent="GPS poloha byla nastavena.";},()=>statusEl.textContent="Polohu se nepodařilo získat. Zkontroluj oprávnění prohlížeče.",{enableHighAccuracy:true,timeout:12000});}
 $("locationBtn").onclick=()=>setCurrentLocation(geo|| (geo={}),$("locationStatus"));
 function escapeHtml(s=""){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);}
 function fmtDate(d){return new Date(d).toLocaleString("cs-CZ",{dateStyle:"medium",timeStyle:"short"});}
 function card(r){const el=document.createElement("article");el.className="record";const media=r.photo?`<img src="${r.photo}" alt="Fotografie vozidla">`:`<div class="placeholder">🚌</div>`;const place=r.geo?`${escapeHtml(r.place||"Místo neuvedeno")} · <a target="_blank" rel="noopener" href="https://www.openstreetmap.org/?mlat=${r.geo.lat}&mlon=${r.geo.lon}#map=17/${r.geo.lat}/${r.geo.lon}">GPS</a>`:escapeHtml(r.place||"Místo neuvedeno");el.innerHTML=`${media}<div class="record-info"><strong>${escapeHtml(r.number||"Bez čísla")} · ${escapeHtml(r.model||"Model neuveden")}</strong><small>${escapeHtml(r.type)} · ${escapeHtml(fmtDate(r.date))}</small><small>${place}</small>${r.note?`<p>${escapeHtml(r.note)}</p>`:""}<div class="record-actions"><button class="text-btn edit-btn" type="button">Upravit</button><button class="text-btn delete-btn" type="button">Smazat</button></div></div>`;el.querySelector(".edit-btn").onclick=()=>openEdit(r);el.querySelector(".delete-btn").onclick=async()=>{if(!confirm("Opravdu smazat tento záznam?"))return;await dbDelete(r.id);records=records.filter(x=>x.id!==r.id);render();};return el;}
 function fillList(node,arr,empty){node.innerHTML="";if(!arr.length){node.className="record-list empty";node.textContent=empty;return;}node.className="record-list";arr.forEach(r=>node.appendChild(card(r)));}
-function render(){const unique=new Set(records.map(r=>String(r.number||"").trim().toLowerCase()).filter(Boolean)).size;$("totalCount").textContent=records.length;$("uniqueCount").textContent=unique;$("statsUnique").textContent=unique;$("tramCount").textContent=records.filter(r=>r.type==="Tramvaj").length;$("trolleyCount").textContent=records.filter(r=>r.type==="Trolejbus").length;$("busCount").textContent=records.filter(r=>r.type==="Autobus").length;fillList($("recentList"),records.slice(0,3),"Zatím tu nic není. Přidej své první vozidlo!");const q=($("searchInput").value||"").toLowerCase().trim();fillList($("historyList"),records.filter(r=>[r.number,r.model,r.type,r.place,r.note].join(" ").toLowerCase().includes(q)),"Zatím nemáš žádné záznamy.");fillList($("mapList"),records.filter(r=>r.geo),"Zatím nejsou uložená žádná místa.");if(map)renderMap();}
+function render(){const unique=new Set(records.map(r=>String(r.number||"").trim().toLowerCase()).filter(Boolean)).size;$("totalCount").textContent=records.length;$("uniqueCount").textContent=unique;$("statsUnique").textContent=unique;$("tramCount").textContent=records.filter(r=>r.type==="Tramvaj").length;$("trolleyCount").textContent=records.filter(r=>r.type==="Trolejbus").length;$("busCount").textContent=records.filter(r=>r.type==="Autobus").length;fillList($("recentList"),records.slice(0,3),"Zatím tu nic není. Přidej své první vozidlo!");const q=($("searchInput").value||"").toLowerCase().trim();fillList($("historyList"),records.filter(r=>[r.number,r.model,r.type,r.place,r.note].join(" ").toLowerCase().includes(q)),"Zatím nemáš žádné záznamy.");fillList($("mapList"),records.filter(r=>r.place||r.geo),"Zatím nejsou uložená žádná místa.");if(map)renderMap();}
 $("searchInput").addEventListener("input",render);
-$("recordForm").addEventListener("submit",async e=>{e.preventDefault();const btn=e.submitter||$("recordForm").querySelector('[type="submit"]');btn.disabled=true;const item={id:Date.now(),type:$("vehicleType").value,model:$("model").value.trim(),number:$("fleetNumber").value.trim(),place:$("place").value.trim(),note:$("note").value.trim(),photo:photoData,date:new Date().toISOString(),geo:geo&&Number.isFinite(geo.lat)?{...geo}:null};try{await dbPut(item);records.unshift(item);e.target.reset();photoData="";geo=null;$("photoPreview").hidden=true;$("photoPreview").removeAttribute("src");$("photoLabel").textContent="Vyfotit nebo vybrat fotografii";$("recognitionStatus").textContent="Po výběru fotografie se aplikace pokusí určit typ vozidla.";$("locationStatus").textContent="Poloha je dobrovolná.";render();showView("historyView");}catch(err){console.error(err);alert("Záznam se nepodařilo uložit. Zkus menší fotografii nebo uvolni místo v zařízení.");}finally{btn.disabled=false;}});
+let lastGeocodeAt=0;
+async function geocodePlace(place){
+  const q=String(place||"").trim();if(!q)return null;
+  // Respect the public Nominatim service limit: no more than one request per second.
+  const wait=Math.max(0,1100-(Date.now()-lastGeocodeAt));if(wait)await new Promise(resolve=>setTimeout(resolve,wait));
+  lastGeocodeAt=Date.now();
+  const search=async query=>{
+    const url=`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=cz&q=${encodeURIComponent(query)}`;
+    const response=await fetch(url,{headers:{"Accept":"application/json"}});
+    if(!response.ok)throw new Error("Místo se nepodařilo vyhledat na mapě.");
+    return response.json();
+  };
+  // Try Brno first because the app records DPMB sightings; then try anywhere in Czechia.
+  let results=await search(q+", Brno, Czechia");
+  if(!results.length)results=await search(q+", Czechia");
+  if(!results.length)return null;
+  return {lat:Number(results[0].lat),lon:Number(results[0].lon),source:"place-name",displayName:results[0].display_name||q};
+}
+async function resolvePlaceCoordinates(place,currentGeo,statusEl){
+  if(currentGeo&&Number.isFinite(Number(currentGeo.lat))&&Number.isFinite(Number(currentGeo.lon)))return {...currentGeo};
+  if(!place)return null;
+  if(statusEl)statusEl.textContent=`Hledám místo „${place}“ na mapě…`;
+  try{return await geocodePlace(place);}catch(err){console.warn("Geokódování:",err);return null;}
+}
+
+$("recordForm").addEventListener("submit",async e=>{
+  e.preventDefault();const btn=e.submitter||$("recordForm").querySelector('[type="submit"]');btn.disabled=true;
+  const place=$("place").value.trim();
+  try{
+    const resolvedGeo=await resolvePlaceCoordinates(place,geo,$("locationStatus"));
+    const item={id:Date.now(),type:$("vehicleType").value,model:$("model").value.trim(),number:$("fleetNumber").value.trim(),place,note:$("note").value.trim(),photo:photoData,date:new Date().toISOString(),geo:resolvedGeo};
+    await dbPut(item);records.unshift(item);e.target.reset();photoData="";geo=null;
+    $("photoPreview").hidden=true;$("photoPreview").removeAttribute("src");$("photoLabel").textContent="Vyfotit nebo vybrat fotografii";
+    $("recognitionStatus").textContent="Po výběru fotografie se zobrazí průběh analýzy.";
+    $("locationStatus").textContent=place?(resolvedGeo?"Místo bylo nalezeno a přidáno na mapu.":"Záznam uložen. Místo se nepodařilo najít na mapě."):"Poloha je dobrovolná.";
+    render();showView("historyView");
+  }catch(err){console.error(err);alert("Záznam se nepodařilo uložit. Zkus menší fotografii nebo uvolni místo v zařízení.");}
+  finally{btn.disabled=false;}
+});
 function toLocalInput(date){const d=new Date(date);d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,16);}
 function openEdit(r){editingId=r.id;editGeo=r.geo?{...r.geo}:null;$("editType").value=r.type||"Jiné";$("editModel").value=r.model||"";$("editNumber").value=r.number||"";$("editPlace").value=r.place||"";$("editDate").value=toLocalInput(r.date||new Date());$("editNote").value=r.note||"";$("editGeoStatus").textContent=editGeo?`GPS: ${editGeo.lat.toFixed(5)}, ${editGeo.lon.toFixed(5)}`:"GPS poloha není nastavena.";$("editDialog").showModal();}
 $("closeEdit").onclick=()=>$("editDialog").close();$("editLocationBtn").onclick=()=>setCurrentLocation(editGeo||(editGeo={}),$("editGeoStatus"));$("clearLocationBtn").onclick=()=>{editGeo=null;$("editGeoStatus").textContent="GPS poloha byla odebrána.";};
-$("editForm").addEventListener("submit",async e=>{e.preventDefault();const i=records.findIndex(r=>r.id===editingId);if(i<0)return;const old=records[i],updated={...old,type:$("editType").value,model:$("editModel").value.trim(),number:$("editNumber").value.trim(),place:$("editPlace").value.trim(),date:new Date($("editDate").value).toISOString(),note:$("editNote").value.trim(),geo:editGeo?{...editGeo}:null};try{await dbPut(updated);records[i]=updated;records.sort((a,b)=>new Date(b.date)-new Date(a.date));$("editDialog").close();render();}catch(err){alert("Změny se nepodařilo uložit.");console.error(err);}});
-function renderMap(){if(!window.L){$("map").innerHTML='<div class="map-message">Mapová knihovna se nenačetla. Zkontroluj připojení k internetu.</div>';return;}if(!map){map=L.map("map").setView([49.1951,16.6068],12);L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);}mapMarkers.forEach(m=>m.remove());mapMarkers=[];const located=records.filter(r=>r.geo&&Number.isFinite(Number(r.geo.lat))&&Number.isFinite(Number(r.geo.lon)));located.forEach(r=>{const marker=L.marker([r.geo.lat,r.geo.lon]).addTo(map);marker.bindPopup(`<strong>${escapeHtml(r.number||"Bez čísla")} · ${escapeHtml(r.model||r.type)}</strong><br>${escapeHtml(r.place||"Místo neuvedeno")}<br>${escapeHtml(fmtDate(r.date))}`);mapMarkers.push(marker);});if(located.length){const bounds=L.latLngBounds(located.map(r=>[r.geo.lat,r.geo.lon]));map.fitBounds(bounds,{padding:[25,25],maxZoom:15});}else map.setView([49.1951,16.6068],12);setTimeout(()=>map.invalidateSize(),80);}
+$("editForm").addEventListener("submit",async e=>{e.preventDefault();const i=records.findIndex(r=>r.id===editingId);if(i<0)return;const old=records[i],newPlace=$("editPlace").value.trim();let resolvedEditGeo=editGeo?{...editGeo}:null;if(resolvedEditGeo?.source==="place-name"&&newPlace!==old.place)resolvedEditGeo=null;if(!resolvedEditGeo&&newPlace)resolvedEditGeo=await resolvePlaceCoordinates(newPlace,null,$("editGeoStatus"));const updated={...old,type:$("editType").value,model:$("editModel").value.trim(),number:$("editNumber").value.trim(),place:newPlace,date:new Date($("editDate").value).toISOString(),note:$("editNote").value.trim(),geo:resolvedEditGeo};try{await dbPut(updated);records[i]=updated;records.sort((a,b)=>new Date(b.date)-new Date(a.date));$("editDialog").close();render();}catch(err){alert("Změny se nepodařilo uložit.");console.error(err);}});
+async function renderMap(){if(!window.L){$("map").innerHTML='<div class="map-message">Mapová knihovna se nenačetla. Zkontroluj připojení k internetu.</div>';return;}if(!map){map=L.map("map").setView([49.1951,16.6068],12);L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);}mapMarkers.forEach(m=>m.remove());mapMarkers=[];for(const r of records){if(!r.geo&&r.place&&!r._geocodeTried){r._geocodeTried=true;const found=await resolvePlaceCoordinates(r.place,null,null);if(found){r.geo=found;try{await dbPut(r);}catch(err){console.warn(err);}}}}const located=records.filter(r=>r.geo&&Number.isFinite(Number(r.geo.lat))&&Number.isFinite(Number(r.geo.lon)));located.forEach(r=>{const marker=L.marker([r.geo.lat,r.geo.lon]).addTo(map);marker.bindPopup(`<strong>${escapeHtml(r.number||"Bez čísla")} · ${escapeHtml(r.model||r.type)}</strong><br>${escapeHtml(r.place||"Místo neuvedeno")}<br>${escapeHtml(fmtDate(r.date))}`);mapMarkers.push(marker);});if(located.length){const bounds=L.latLngBounds(located.map(r=>[r.geo.lat,r.geo.lon]));map.fitBounds(bounds,{padding:[25,25],maxZoom:15});}else map.setView([49.1951,16.6068],12);setTimeout(()=>map.invalidateSize(),80);}
 async function start(){try{if(!("indexedDB"in window))throw new Error("Prohlížeč nepodporuje IndexedDB.");db=await openDatabase();await migrateLegacyRecords();records=await dbGetAll();records.sort((a,b)=>new Date(b.date)-new Date(a.date));render();}catch(err){console.error("Databáze:",err);alert("Aplikaci se nepodařilo otevřít úložiště záznamů. Zkus stránku obnovit.");}}
 start();if("serviceWorker"in navigator&&location.protocol.startsWith("http"))navigator.serviceWorker.register("./sw.js").catch(err=>console.error("Service Worker:",err));

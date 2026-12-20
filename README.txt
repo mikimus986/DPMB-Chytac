@@ -2,11 +2,11 @@ DPMB CHYTAC – ROZSIRENA VERZE BEZ API KLICU
 
 CO JE NOVE
 - Fotku lze vybrat z galerie nebo pořídit fotoaparátem.
-- Po načtení fotografie se aplikace pokusí navrhnout typ vozidla.
+- Po načtení fotografie se zobrazí „Analyzujeme vozidlo...“. MobileNet zkusí odhadnout obecný typ a Tesseract OCR přečíst možné 3–4místné číslo.
 - Rozpoznávání používá obecný model MobileNet spuštěný v prohlížeči (TensorFlow.js). Nejde o model natrénovaný přímo na vozidla DPMB; může se splést nebo typ neurčit. Výsledek vždy zkontroluj a můžeš ho ručně změnit.
-- Model neurčuje evidenční čísla ani konkrétní evidenční vozy. Číslo se zadává ručně.
+- OCR může navrhnout číslo z fotografie, ale může zaměnit číslo linky nebo jiný nápis – vždy ho ověř. Konkrétní model vozidla se automaticky neurčuje; doplň ho ručně, protože obecný model není natrénovaný na vozový park DPMB.
 - Záznamy lze upravit: typ, model, evidenční číslo, místo, datum, poznámku i GPS polohu.
-- Interaktivní mapa zobrazuje uložené GPS body přes Leaflet a OpenStreetMap.
+- Interaktivní mapa zobrazuje GPS polohu i polohu nalezenou podle zadaného názvu místa. Místo se vyhledává v OpenStreetMap (Nominatim); pokud vyhledání selže, záznam zůstane uložený, ale bez mapového bodu.
 - Záznamy a fotografie se ukládají do IndexedDB v prohlížeči.
 
 NASAZENI
@@ -18,7 +18,7 @@ NASAZENI
 
 DULEZITE
 - Nejsou potřeba OpenAI, Cloudflare Worker ani API klíče.
-- Při prvním rozpoznávání se z internetu stáhne TensorFlow.js a model MobileNet. Poté může prohlížeč model dočasně uchovat v cache; dostupnost závisí na prohlížeči a připojení.
+- Při prvním rozpoznávání se z internetu stáhne TensorFlow.js, MobileNet a Tesseract OCR. Poté může prohlížeč model dočasně uchovat v cache; dostupnost závisí na prohlížeči a připojení.
 - Mapa načítá mapové dlaždice z OpenStreetMap, takže také potřebuje internet.
 - Fotografie a záznamy zůstávají v konkrétním zařízení/prohlížeči. Nejsou automaticky synchronizovány mezi telefonem a počítačem.
 - Poloha je dobrovolná a pro automatické získání GPS musí být stránka otevřena přes HTTPS a uživatel musí povolit přístup k poloze.
