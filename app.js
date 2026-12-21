@@ -562,6 +562,11 @@ async function analyzeVehicle(dataUrl) {
       .filter(Boolean).join(" ").trim();
 
     const notes = [];
+    if (Number(aiResult.reference_images_used) > 0) {
+      notes.push(`AI porovnala vozidlo s ${Number(aiResult.reference_images_used)} referenčními fotografiemi z katalogu.`);
+    } else {
+      notes.push("Katalog zatím neobsahuje přidané referenční fotografie modelů.");
+    }
     if (type && confidence >= 0.35) {
       $("vehicleType").value = type;
       notes.push(`Typ: ${type} (jistota AI ${Math.round(confidence * 100)} %).`);

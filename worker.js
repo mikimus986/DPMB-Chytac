@@ -86,6 +86,7 @@ async function analyzeImage(request, env, corsHeaders) {
     const catalogText = catalog.length
       ? catalog.map(v => `- ${v.vehicle_type}: ${v.manufacturer || ""} ${v.model}${v.fleet_number ? ` (ev. č. ${v.fleet_number})` : ""}${v.status === "retired" ? " [vyřazené/historické]" : ""}`).join("\n")
       : "Katalog není dostupný; žádné katalogové ověření neprováděj.";
+    const referenceImages = getReferenceImageUrls(catalog);
 
     const prompt = `Jsi pečlivý vizuální asistent pro katalogizaci vozidel Dopravního podniku města Brna (DPMB).
 Prohlédni fotografii a vrať pouze JSON. Nehádej a nevymýšlej údaje.
@@ -127,7 +128,14 @@ confidence vyjadřuje jistotu typu a modelu v rozsahu 0 až 1. fleet_number_conf
           role: "user",
           content: [
             { type: "input_text", text: prompt },
-            { type: "input_image", image_url: image, detail: "high" }
+            { type: "input_image", image_url: image, detail: "high" },
+            ...referenceImages.flatMap((reference, index) => ([
+              {
+                type: "input_text",
+                text: `Referenční fotografie ${index + 1}: ${reference.vehicle_type}, ${reference.manufacturer} ${reference.model}. ${reference.notes}`.slice(0, 500)
+              },
+              { type: "input_image", image_url: reference.url, detail: "low" }
+            ]))
           ]
         }],
         max_output_tokens: 600,
@@ -159,7 +167,7 @@ confidence vyjadřuje jistotu typu a modelu v rozsahu 0 až 1. fleet_number_conf
     }
 
     const catalogMatch = matchVehicleCatalog(result, catalog);
-    result.catalog_match = catalogMatch;
+    result.catalog_match = catalogMatch;\n    result.reference_images_used = referenceImages.length;
     result.catalog_status = catalogMatch?.match_type === "fleet_number"
       ? "exact_vehicle"
       : catalogMatch?.match_type === "model"
@@ -175,7 +183,7 @@ async function loadVehicleCatalog(env) {
   if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) return [];
   try {
     const url = new URL(`${env.SUPABASE_URL.replace(/\/+$/, "")}/rest/v1/vehicle_catalog`);
-    url.searchParams.set("select", "id,vehicle_type,manufacturer,model,fleet_number,status,source_url");
+    url.searchParams.set("select", "id,vehicle_type,manufacturer,model,fleet_number,status,source_url,bmhd_url,dpmb_url,reference_image_urls,reference_notes,source_checked_at");
     url.searchParams.set("limit", "1000");
     const response = await fetch(url, { headers: supabaseHeaders(env) });
     if (!response.ok) return [];
@@ -212,6 +220,37 @@ function matchVehicleCatalog(result, catalog) {
     if (candidates.length > 1) return { match_type: "model_candidates", candidates: candidates.slice(0, 5) };
   }
   return null;
+}
+
+
+function getReferenceImageUrls(catalog) {
+  const allowedHosts = new Set(["static.bmhd.cz", "www.bmhd.cz", "bmhd.cz", "www.dpmb.cz", "dpmb.cz"]);
+  const seen = new Set();
+  const images = [];
+  for (const vehicle of catalog) {
+    const urls = Array.isArray(vehicle.reference_image_urls) ? vehicle.reference_image_urls : [];
+    for (const raw of urls) {
+      if (typeof raw !== "string" || raw.length > 2000) continue;
+      try {
+        const parsed = new URL(raw);
+        if (parsed.protocol !== "https:" || !allowedHosts.has(parsed.hostname)) continue;
+        if (!/\.(jpe?g|png|webp)(?:$|[?#])/i.test(parsed.pathname + parsed.search)) continue;
+        const normalized = parsed.href;
+        if (seen.has(normalized)) continue;
+        seen.add(normalized);
+        images.push({
+          url: normalized,
+          vehicle_type: vehicle.vehicle_type,
+          manufacturer: vehicle.manufacturer || "",
+          model: vehicle.model || "",
+          notes: vehicle.reference_notes || ""
+        });
+        // Keep the request bounded; prefer one representative image per model.
+        if (images.length >= 30) return images;
+      } catch {}
+    }
+  }
+  return images;
 }
 
 async function getVehicleCatalog(env, corsHeaders) {
