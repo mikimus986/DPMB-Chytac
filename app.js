@@ -48,7 +48,9 @@ function loadProfile() {
 
   if (!AVATARS.includes(profile.avatar)) profile.avatar = "🚎";
   if (!/^#[0-9a-f]{6}$/i.test(profile.color)) profile.color = "#a51f2b";
-  if (!ACCESSORY_ICONS.hasOwnProperty(profile.accessory)) profile.accessory = "none";
+  if (!Object.prototype.hasOwnProperty.call(ACCESSORY_ICONS, profile.accessory)) {
+    profile.accessory = "none";
+  }
 }
 
 function saveProfile() {
@@ -273,6 +275,147 @@ async function workerRequest(path, options = {}) {
   return payload;
 }
 
+/*
+ * KATALOG VOZIDEL
+ * Načítá se pouze jednou a následně se používá z cache.
+ * Podporuje několik běžných podob odpovědi Workeru.
+ */
+let vehicleCatalogCache = null;
+let vehicleCatalogLoading = null;
+
+function extractCatalogArray(payload) {
+  if (Array.isArray(payload)) return payload;
+  if (!payload || typeof payload !== "object") return [];
+
+  const candidates = [
+    payload.results,
+    payload.vehicles,
+    payload.data,
+    payload.catalog,
+    payload.items
+  ];
+
+  return candidates.find(Array.isArray) || [];
+}
+
+function catalogField(vehicle, names) {
+  for (const name of names) {
+    const value = vehicle?.[name];
+
+    if (value !== undefined && value !== null && String(value).trim()) {
+      return String(value).trim();
+    }
+  }
+
+  return "";
+}
+
+function normalizeCatalogVehicle(vehicle) {
+  if (!vehicle || typeof vehicle !== "object") return null;
+
+  return {
+    raw: vehicle,
+    fleet_number: catalogField(vehicle, [
+      "fleet_number",
+      "fleetNumber",
+      "number",
+      "evidencni_cislo",
+      "evidenční_číslo"
+    ]),
+    vehicle_type: catalogField(vehicle, [
+      "vehicle_type",
+      "type",
+      "vehicleType",
+      "typ"
+    ]),
+    manufacturer: catalogField(vehicle, [
+      "manufacturer",
+      "brand",
+      "make",
+      "vyrobce",
+      "výrobce"
+    ]),
+    model: catalogField(vehicle, [
+      "model",
+      "vehicle_model",
+      "vehicleModel"
+    ])
+  };
+}
+
+async function getVehicleCatalog(forceReload = false) {
+  if (forceReload) {
+    vehicleCatalogCache = null;
+  }
+
+  if (vehicleCatalogCache) return vehicleCatalogCache;
+  if (vehicleCatalogLoading) return vehicleCatalogLoading;
+
+  vehicleCatalogLoading = workerRequest("/vehicle-catalog")
+    .then(payload => {
+      vehicleCatalogCache = extractCatalogArray(payload)
+        .map(normalizeCatalogVehicle)
+        .filter(Boolean);
+
+      return vehicleCatalogCache;
+    })
+    .finally(() => {
+      vehicleCatalogLoading = null;
+    });
+
+  return vehicleCatalogLoading;
+}
+
+function findVehicleByFleetNumber(catalog, number) {
+  const normalized = String(number || "").trim();
+
+  if (!/^[1-7]\d{3}$/.test(normalized)) return null;
+
+  const matches = catalog.filter(vehicle =>
+    vehicle.fleet_number === normalized
+  );
+
+  // Při více výsledcích se automaticky nevybírá.
+  return matches.length === 1 ? matches[0] : null;
+}
+
+function normalizeVehicleType(type) {
+  const value = String(type || "").trim().toLowerCase();
+
+  if (["tramvaj", "tram", "tramcar"].includes(value)) return "Tramvaj";
+  if (["trolejbus", "trolleybus", "trolley bus"].includes(value)) return "Trolejbus";
+  if (["autobus", "bus"].includes(value)) return "Autobus";
+
+  return "";
+}
+
+function catalogModelName(vehicle) {
+  return [vehicle?.manufacturer, vehicle?.model]
+    .filter(Boolean)
+    .join(" ")
+    .trim();
+}
+
+async function lookupCatalogByNumber(number) {
+  if (!/^[1-7]\d{3}$/.test(String(number || "").trim())) {
+    return { vehicle: null, error: "" };
+  }
+
+  try {
+    const catalog = await getVehicleCatalog();
+    return {
+      vehicle: findVehicleByFleetNumber(catalog, number),
+      error: ""
+    };
+  } catch (error) {
+    console.warn("Načtení katalogu:", error);
+    return {
+      vehicle: null,
+      error: error.message || "Katalog není dostupný."
+    };
+  }
+}
+
 async function publishSighting(item) {
   return workerRequest("/public-sightings", {
     method: "POST",
@@ -481,6 +624,11 @@ async function handlePhoto(file) {
 
   photoData = "";
 
+  // Nová fotografie = nové výsledky analýzy.
+  $("vehicleType").value = "";
+  $("model").value = "";
+  $("fleetNumber").value = "";
+
   $("photoLabel").textContent = "Zpracovávám fotografii…";
   $("recognitionStatus").textContent = "Analyzujeme vozidlo...";
 
@@ -601,8 +749,6 @@ async function recognizeType(dataUrl) {
 
 /*
  * Připraví několik variant fotografie pro OCR.
- * Zvětšení a úprava kontrastu mohou pomoci při čtení
- * malých evidenčních čísel.
  */
 async function createOCRVariants(dataUrl) {
   const img = new Image();
@@ -638,10 +784,7 @@ async function createOCRVariants(dataUrl) {
   const original = originalCanvas.toDataURL("image/png");
 
   const imageData = originalCtx.getImageData(
-    0,
-    0,
-    width,
-    height
+    0, 0, width, height
   );
 
   const grayCanvas = document.createElement("canvas");
@@ -702,11 +845,9 @@ async function createOCRVariants(dataUrl) {
 }
 
 /*
- * Evidenční čísla DPMB:
- * přesně čtyři číslice, první číslice 1 až 7.
- *
- * OCR musí stejné číslo najít alespoň ve dvou
- * variantách fotografie. Jinak číslo nepředvyplní.
+ * Evidenční čísla:
+ * čtyři číslice, první číslice 1 až 7.
+ * Stejné číslo musí být nalezeno alespoň ve dvou variantách.
  */
 async function readFleetNumber(dataUrl) {
   if (!window.Tesseract) {
@@ -755,15 +896,19 @@ async function readFleetNumber(dataUrl) {
   const best = ranked[0];
   const second = ranked[1];
 
-  // Jedno nalezení nestačí – OCR by mohlo zaměnit číslo linky.
   if (best[1] < 2) return "";
-
-  // Při nerozhodném výsledku raději číslo nevyplňujeme.
   if (second && best[1] === second[1]) return "";
 
   return best[0];
 }
 
+/*
+ * HLAVNÍ ANALÝZA VOZIDLA
+ *
+ * 1. Zkusí pokročilou AI přes Cloudflare Worker.
+ * 2. Použije místní rozpoznání typu a OCR čísla, pokud je potřeba.
+ * 3. Podle evidenčního čísla ověří model v katalogu.
+ */
 async function analyzeVehicle(dataUrl) {
   const status = $("recognitionStatus");
 
@@ -784,15 +929,13 @@ async function analyzeVehicle(dataUrl) {
     console.warn("AI analýza:", error);
   }
 
-  if (aiResult) {
-    const type = [
-      "Tramvaj",
-      "Trolejbus",
-      "Autobus"
-    ].includes(aiResult.vehicle_type)
-      ? aiResult.vehicle_type
-      : "";
+  const notes = [];
+  let recognizedNumber = "";
+  let catalogMatched = false;
 
+  // Nejprve zpracujeme výsledky pokročilé AI.
+  if (aiResult) {
+    const type = normalizeVehicleType(aiResult.vehicle_type);
     const confidence = Number(aiResult.confidence) || 0;
     const numberConfidence =
       Number(aiResult.fleet_number_confidence) || 0;
@@ -806,91 +949,21 @@ async function analyzeVehicle(dataUrl) {
       aiResult.model
     ].filter(Boolean).join(" ").trim();
 
-    const notes = [];
-
     if (Number(aiResult.reference_images_used) > 0) {
       notes.push(
         `AI porovnala vozidlo s ${Number(aiResult.reference_images_used)} referenčními fotografiemi z katalogu.`
       );
     } else {
       notes.push(
-        "Katalog zatím neobsahuje přidané referenční fotografie modelů."
+        "AI neměla k dispozici referenční fotografie katalogových modelů."
       );
     }
 
     if (type && confidence >= 0.35) {
       $("vehicleType").value = type;
-
       notes.push(
         `Typ: ${type} (jistota AI ${Math.round(confidence * 100)} %).`
       );
-    } else {
-      notes.push(
-        "Typ vozidla není dostatečně jistý – vyber ho ručně."
-      );
-    }
-
-    const catalogMatch = aiResult.catalog_match;
-
-    if (
-      catalogMatch?.match_type === "fleet_number" &&
-      catalogMatch.vehicle
-    ) {
-      const verified = catalogMatch.vehicle;
-
-      const verifiedModel = [
-        verified.manufacturer,
-        verified.model
-      ].filter(Boolean).join(" ").trim();
-
-      if (verifiedModel) {
-        $("model").value = verifiedModel;
-      }
-
-      if (/^[1-7]\d{3}$/.test(String(verified.fleet_number || ""))) {
-        $("fleetNumber").value = verified.fleet_number;
-      }
-
-      notes.push(
-        `Katalog DPMB: nalezena přesná shoda evidenčního čísla ${verified.fleet_number} (${verifiedModel}).`
-      );
-    } else if (
-      catalogMatch?.match_type === "model" &&
-      catalogMatch.vehicle
-    ) {
-      const verified = catalogMatch.vehicle;
-
-      const verifiedModel = [
-        verified.manufacturer,
-        verified.model
-      ].filter(Boolean).join(" ").trim();
-
-      if (verifiedModel && !$("model").value.trim()) {
-        $("model").value = verifiedModel;
-      }
-
-      notes.push(
-        `Katalog DPMB: model odpovídá řadě ${verifiedModel}; evidenční číslo tím ale není ověřeno.`
-      );
-    } else if (
-      catalogMatch?.match_type === "model_candidates"
-    ) {
-      notes.push(
-        "Katalog DPMB: nalezeno více podobných modelů, vyber správný ručně."
-      );
-    } else if (aiResult.catalog_status === "not_found") {
-      notes.push(
-        "Katalog DPMB: pro rozpoznaný model/číslo nebyla nalezena shoda. Údaj zůstává neověřený."
-      );
-    } else if (aiResult.catalog_status === "unavailable") {
-      notes.push(
-        "Katalog DPMB nebyl dostupný; výsledek nebylo možné porovnat."
-      );
-    }
-
-    if (model && confidence >= 0.45 && !$("model").value.trim()) {
-      $("model").value = model;
-      notes.push(`Možný model: ${model}.`);
     }
 
     if (
@@ -898,75 +971,183 @@ async function analyzeVehicle(dataUrl) {
       numberConfidence >= 0.65 &&
       /^[1-7]\d{3}$/.test(fleetNumber)
     ) {
+      recognizedNumber = fleetNumber;
       $("fleetNumber").value = fleetNumber;
 
       notes.push(
-        `Možné evidenční číslo: ${fleetNumber} – ověř ho na fotografii.`
+        `AI navrhla evidenční číslo ${fleetNumber}; ověř ho na fotografii.`
+      );
+    }
+
+    if (model && confidence >= 0.45) {
+      $("model").value = model;
+      notes.push(`Možný model podle AI: ${model}.`);
+    }
+
+    // Přesná katalogová shoda z odpovědi AI.
+    const catalogMatch = aiResult.catalog_match;
+
+    if (
+      catalogMatch?.match_type === "fleet_number" &&
+      catalogMatch.vehicle
+    ) {
+      const verified = normalizeCatalogVehicle(catalogMatch.vehicle);
+      const verifiedModel = catalogModelName(verified);
+      const verifiedNumber = verified.fleet_number;
+
+      if (
+        verifiedNumber &&
+        /^[1-7]\d{3}$/.test(verifiedNumber) &&
+        (!recognizedNumber || verifiedNumber === recognizedNumber)
+      ) {
+        $("fleetNumber").value = verifiedNumber;
+        recognizedNumber = verifiedNumber;
+
+        if (verifiedModel) $("model").value = verifiedModel;
+
+        const verifiedType = normalizeVehicleType(verified.vehicle_type);
+        if (verifiedType) $("vehicleType").value = verifiedType;
+
+        catalogMatched = true;
+
+        notes.push(
+          `Katalog DPMB: přesná shoda evidenčního čísla ${verifiedNumber}${verifiedModel ? ` – ${verifiedModel}` : ""}.`
+        );
+      }
+    } else if (
+      catalogMatch?.match_type === "model" &&
+      catalogMatch.vehicle
+    ) {
+      const verified = normalizeCatalogVehicle(catalogMatch.vehicle);
+      const verifiedModel = catalogModelName(verified);
+
+      if (verifiedModel) {
+        $("model").value = verifiedModel;
+        notes.push(
+          `Katalog DPMB: nalezen odpovídající model ${verifiedModel}. Evidenční číslo není tímto ověřeno.`
+        );
+      }
+    } else if (
+      catalogMatch?.match_type === "model_candidates"
+    ) {
+      notes.push(
+        "Katalog DPMB: nalezeno více podobných modelů, vyber správný ručně."
+      );
+    }
+  }
+
+  // Místní rozpoznávání doplní údaje, které AI nezískala.
+  const needLocalType = !$("vehicleType").value;
+  const needLocalNumber = !$("fleetNumber").value;
+
+  if (needLocalType || needLocalNumber) {
+    status.textContent =
+      "Doplňuji rozpoznávání v zařízení…";
+
+    const tasks = [];
+
+    tasks.push(
+      needLocalType
+        ? recognizeType(dataUrl)
+        : Promise.resolve(null)
+    );
+
+    tasks.push(
+      needLocalNumber
+        ? readFleetNumber(dataUrl)
+        : Promise.resolve("")
+    );
+
+    const results = await Promise.allSettled(tasks);
+
+    const typeResult =
+      results[0].status === "fulfilled"
+        ? results[0].value
+        : null;
+
+    const numberResult =
+      results[1].status === "fulfilled"
+        ? results[1].value
+        : "";
+
+    if (typeResult?.type && !$("vehicleType").value) {
+      $("vehicleType").value = typeResult.type;
+
+      notes.push(
+        `Místní odhad typu: ${typeResult.type} (orientační shoda ${Math.round(typeResult.confidence * 100)} %).`
+      );
+    }
+
+    if (
+      /^[1-7]\d{3}$/.test(numberResult) &&
+      !$("fleetNumber").value
+    ) {
+      $("fleetNumber").value = numberResult;
+      recognizedNumber = numberResult;
+
+      notes.push(
+        `OCR přečetlo možné evidenční číslo ${numberResult}; ověř ho na fotografii.`
+      );
+    }
+  }
+
+  // Katalog se zkusí i tehdy, když číslo přečetla pouze místní OCR.
+  const finalNumber = String(
+    $("fleetNumber").value || recognizedNumber || ""
+  ).trim();
+
+  if (/^[1-7]\d{3}$/.test(finalNumber) && !catalogMatched) {
+    status.textContent =
+      `Ověřuji vozidlo ${finalNumber} v katalogu…`;
+
+    const lookup = await lookupCatalogByNumber(finalNumber);
+
+    if (lookup.vehicle) {
+      const vehicle = lookup.vehicle;
+      const modelName = catalogModelName(vehicle);
+      const type = normalizeVehicleType(vehicle.vehicle_type);
+
+      $("fleetNumber").value = vehicle.fleet_number;
+
+      if (modelName) {
+        $("model").value = modelName;
+      }
+
+      if (type) {
+        $("vehicleType").value = type;
+      }
+
+      catalogMatched = true;
+
+      notes.push(
+        `Ověřeno v katalogu podle evidenčního čísla ${vehicle.fleet_number}${modelName ? `: ${modelName}` : ""}.`
+      );
+    } else if (lookup.error) {
+      notes.push(
+        `Katalog vozidel se nepodařilo načíst: ${lookup.error}`
       );
     } else {
       notes.push(
-        "Evidenční číslo nebylo přečteno s dostatečnou jistotou – zadej ho ručně."
+        `Číslo ${finalNumber} nebylo v katalogu nalezeno. Model proto není ověřen.`
       );
     }
-
-    if (aiResult.visible_evidence) {
-      notes.push(
-        `Viditelné znaky: ${String(aiResult.visible_evidence).slice(0, 240)}`
-      );
-    }
-
-    notes.push(
-      "AI může chybovat. Před uložením zkontroluj všechny navržené údaje."
-    );
-
-    status.textContent = notes.join(" ");
-    return;
   }
 
-  // Záložní rozpoznávání v prohlížeči.
-  status.textContent =
-    "AI není dostupná, zkouším místní rozpoznávání…";
-
-  const results = await Promise.allSettled([
-    recognizeType(dataUrl),
-    readFleetNumber(dataUrl)
-  ]);
-
-  const typeResult =
-    results[0].status === "fulfilled"
-      ? results[0].value
-      : null;
-
-  const numberResult =
-    results[1].status === "fulfilled"
-      ? results[1].value
-      : "";
-
-  const notes = [];
-
-  if (typeResult?.type) {
-    $("vehicleType").value = typeResult.type;
-
+  if (!$("vehicleType").value) {
     notes.push(
-      `Typ: ${typeResult.type} (orientační shoda ${Math.round(typeResult.confidence * 100)} %).`
-    );
-  } else {
-    notes.push(
-      "Typ se nepodařilo určit – vyber ho ručně."
+      "Typ vozidla se nepodařilo určit – vyber ho ručně."
     );
   }
 
-  if (/^[1-7]\d{3}$/.test(numberResult)) {
-    $("fleetNumber").value = numberResult;
-
+  if (!$("model").value.trim()) {
     notes.push(
-      `Možné evidenční číslo: ${numberResult} – ověř ho na fotografii.`
+      "Model nebyl spolehlivě rozpoznán. Pokud není v katalogu, doplň ho ručně."
     );
-  } else {
-    $("fleetNumber").value = "";
+  }
 
+  if (!$("fleetNumber").value.trim()) {
     notes.push(
-      "Evidenční číslo se nepodařilo spolehlivě přečíst – zadej ho ručně."
+      "Evidenční číslo nebylo spolehlivě přečteno – zadej ho ručně."
     );
   }
 
@@ -974,8 +1155,14 @@ async function analyzeVehicle(dataUrl) {
     notes.push("Pokročilá AI analýza nebyla dostupná.");
   }
 
+  if (aiResult?.visible_evidence) {
+    notes.push(
+      `Viditelné znaky: ${String(aiResult.visible_evidence).slice(0, 240)}`
+    );
+  }
+
   notes.push(
-    "Místní model není natrénovaný na vozidla DPMB; výsledek vždy zkontroluj."
+    "AI i OCR mohou chybovat. Před uložením zkontroluj všechny údaje."
   );
 
   status.textContent = notes.join(" ");
