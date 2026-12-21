@@ -39,6 +39,11 @@ export default {
 
     const url = new URL(request.url);
 
+    if (url.pathname === "/vehicle-catalog") {
+      if (request.method !== "GET") return json({ error: "Použij GET." }, 405, corsHeaders);
+      return getVehicleCatalog(env, corsHeaders);
+    }
+
     if (url.pathname === "/analyze") {
       if (request.method !== "POST") {
         return json({ error: "Použij POST." }, 405, corsHeaders);
@@ -75,8 +80,19 @@ async function analyzeImage(request, env, corsHeaders) {
       return json({ error: "Fotografie je příliš velká. Vyber menší obrázek." }, 413, corsHeaders);
     }
 
+    // Načti katalog modelových řad a případných konkrétních evidenčních čísel.
+    // Když databáze není dostupná, analýza pokračuje bez katalogového ověření.
+    const catalog = await loadVehicleCatalog(env);
+    const catalogText = catalog.length
+      ? catalog.map(v => `- ${v.vehicle_type}: ${v.manufacturer || ""} ${v.model}${v.fleet_number ? ` (ev. č. ${v.fleet_number})` : ""}${v.status === "retired" ? " [vyřazené/historické]" : ""}`).join("\n")
+      : "Katalog není dostupný; žádné katalogové ověření neprováděj.";
+
     const prompt = `Jsi pečlivý vizuální asistent pro katalogizaci vozidel Dopravního podniku města Brna (DPMB).
 Prohlédni fotografii a vrať pouze JSON. Nehádej a nevymýšlej údaje.
+
+KATALOG DPMB – POUŽIJ JAKO REFERENCI, NIKOLI JAKO DŮKAZ Z FOTOGRAFIE:
+${catalogText}
+Pokud vizuální znaky odpovídají některému modelu v katalogu, můžeš jej navrhnout. Samotná přítomnost modelu v katalogu neznamená, že je na fotografii. Evidenční číslo nikdy nedoplňuj podle rozsahů ani odhadem.
 
 Úkol:
 1. Rozliš typ vozidla pouze podle viditelné konstrukce: Tramvaj, Trolejbus, Autobus, nebo Neznámé.
@@ -142,10 +158,66 @@ confidence vyjadřuje jistotu typu a modelu v rozsahu 0 až 1. fleet_number_conf
       return json({ error: "Výsledek AI se nepodařilo přečíst." }, 502, corsHeaders);
     }
 
+    const catalogMatch = matchVehicleCatalog(result, catalog);
+    result.catalog_match = catalogMatch;
+    result.catalog_status = catalogMatch?.match_type === "fleet_number"
+      ? "exact_vehicle"
+      : catalogMatch?.match_type === "model"
+        ? "model_only"
+        : catalog.length ? "not_found" : "unavailable";
     return json({ result }, 200, corsHeaders);
   } catch (error) {
     return json({ error: "Požadavek se nepodařilo zpracovat.", detail: error.message }, 500, corsHeaders);
   }
+}
+
+async function loadVehicleCatalog(env) {
+  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) return [];
+  try {
+    const url = new URL(`${env.SUPABASE_URL.replace(/\/+$/, "")}/rest/v1/vehicle_catalog`);
+    url.searchParams.set("select", "id,vehicle_type,manufacturer,model,fleet_number,status,source_url");
+    url.searchParams.set("limit", "1000");
+    const response = await fetch(url, { headers: supabaseHeaders(env) });
+    if (!response.ok) return [];
+    const rows = await response.json();
+    return Array.isArray(rows) ? rows : [];
+  } catch { return []; }
+}
+
+function normalizeVehicleText(value) {
+  return String(value || "").toLowerCase().normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
+}
+
+function matchVehicleCatalog(result, catalog) {
+  if (!catalog.length) return null;
+  const number = String(result.fleet_number || "").trim();
+  const type = String(result.vehicle_type || "");
+  const manufacturer = normalizeVehicleText(result.manufacturer);
+  const model = normalizeVehicleText(result.model);
+  if (number) {
+    const exact = catalog.find(v => String(v.fleet_number || "").trim() === number && (!type || v.vehicle_type === type));
+    if (exact) return { match_type: "fleet_number", vehicle: exact };
+  }
+  if (model) {
+    const candidates = catalog.filter(v => {
+      if (type && v.vehicle_type !== type) return false;
+      const catalogModel = normalizeVehicleText(v.model);
+      const catalogManufacturer = normalizeVehicleText(v.manufacturer);
+      const modelMatch = catalogModel && (model === catalogModel || model.includes(catalogModel) || catalogModel.includes(model));
+      const makerMatch = !manufacturer || !catalogManufacturer || manufacturer.includes(catalogManufacturer) || catalogManufacturer.includes(manufacturer);
+      return modelMatch && makerMatch;
+    });
+    if (candidates.length === 1) return { match_type: "model", vehicle: candidates[0] };
+    if (candidates.length > 1) return { match_type: "model_candidates", candidates: candidates.slice(0, 5) };
+  }
+  return null;
+}
+
+async function getVehicleCatalog(env, corsHeaders) {
+  const catalog = await loadVehicleCatalog(env);
+  if (!catalog.length) return json({ results: [], message: "Katalog je prázdný nebo nedostupný." }, 200, corsHeaders);
+  return json({ results: catalog }, 200, corsHeaders);
 }
 
 function supabaseHeaders(env, extra = {}) {

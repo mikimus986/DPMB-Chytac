@@ -568,6 +568,26 @@ async function analyzeVehicle(dataUrl) {
     } else {
       notes.push("Typ vozidla není dostatečně jistý – vyber ho ručně.");
     }
+    const catalogMatch = aiResult.catalog_match;
+    if (catalogMatch?.match_type === "fleet_number" && catalogMatch.vehicle) {
+      const verified = catalogMatch.vehicle;
+      const verifiedModel = [verified.manufacturer, verified.model].filter(Boolean).join(" ").trim();
+      if (verifiedModel) $("model").value = verifiedModel;
+      if (verified.fleet_number) $("fleetNumber").value = verified.fleet_number;
+      notes.push(`Katalog DPMB: nalezena přesná shoda evidenčního čísla ${verified.fleet_number} (${verifiedModel}).`);
+    } else if (catalogMatch?.match_type === "model" && catalogMatch.vehicle) {
+      const verified = catalogMatch.vehicle;
+      const verifiedModel = [verified.manufacturer, verified.model].filter(Boolean).join(" ").trim();
+      if (verifiedModel && !$("model").value.trim()) $("model").value = verifiedModel;
+      notes.push(`Katalog DPMB: model odpovídá řadě ${verifiedModel}; evidenční číslo tím ale není ověřeno.`);
+    } else if (catalogMatch?.match_type === "model_candidates") {
+      notes.push("Katalog DPMB: nalezeno více podobných modelů, vyber správný ručně.");
+    } else if (aiResult.catalog_status === "not_found") {
+      notes.push("Katalog DPMB: pro rozpoznaný model/číslo nebyla nalezena shoda. Údaj zůstává neověřený.");
+    } else if (aiResult.catalog_status === "unavailable") {
+      notes.push("Katalog DPMB nebyl dostupný; výsledek nebylo možné porovnat.");
+    }
+
     if (model && confidence >= 0.45 && !$("model").value.trim()) {
       $("model").value = model;
       notes.push(`Možný model: ${model}.`);

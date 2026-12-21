@@ -24,6 +24,8 @@ DŮLEŽITÉ K SOUKROMÍ
 - Veřejné záznamy může vidět každý, kdo používá veřejné vyhledávání. Nezveřejňuj citlivé údaje ani přesnou adresu.
 - Veřejné spatření nelze v této verzi spravovat ani odstranit z profilu hráče. Před odesláním si údaje zkontroluj.
 - Pro veřejné vyhledávání a AI je potřeba internet.
+- Analýza načítá katalog z tabulky vehicle_catalog. Pokud najde přesné evidenční číslo, označí přesnou shodu; pokud najde jen modelovou řadu, označí pouze shodu modelu. Katalogový nález není důkazem, že je číslo na fotografii správně přečtené – hráč jej musí ověřit.
+- Výchozí modelový katalog je převzat z veřejného přehledu vozového parku DPMB: https://www.dpmb.cz/nas-vozovy-park. Úplná evidence čísel se musí doplnit zvlášť.
 - Nikdy nevkládej Supabase service_role key ani OpenAI API key do souborů projektu nebo GitHubu.
 
 NASAZENÍ NA GITHUB PAGES
@@ -35,7 +37,9 @@ NASAZENÍ NA GITHUB PAGES
 NASTAVENÍ VEŘEJNÉ DATABÁZE
 1. V Supabase otevři SQL Editor.
 2. Obsah souboru public-sightings.sql vlož do editoru a spusť.
-3. Tím vznikne tabulka public_sightings. Veřejný klient k ní nemá přímý přístup.
+3. Obsah souboru vehicle-catalog.sql vlož do nového SQL dotazu a spusť. Vytvoří katalog modelových řad a vloží výchozí modely podle veřejného přehledu DPMB.
+4. Katalog modelů neobsahuje automaticky všechna evidenční čísla. Pro přesné ověřování konkrétního vozu je potřeba doplnit řádky s evidenčními čísly do vehicle_catalog (status active/retired/service/museum podle skutečnosti).
+5. Veřejný klient k tabulkám nemá přímý přístup; čte je pouze Worker přes service_role.
 
 AKTUALIZACE CLOUDFLARE WORKERU
 Aplikace používá existující Worker:
