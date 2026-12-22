@@ -1,4 +1,3 @@
-
 // DPMB Chytač – místní sbírka, veřejné sdílení, profil a rozpoznávání vozidel.
 const DB_NAME = "dpmb_chytac_db";
 const DB_VERSION = 1;
@@ -416,6 +415,76 @@ async function lookupCatalogByNumber(number) {
   }
 }
 
+/*
+ * Nabídky v přidávacím formuláři.
+ * Datalist nabízí ověřené katalogové hodnoty, ale ponechává ruční zadání.
+ */
+function refreshCatalogSuggestions() {
+  const modelOptions = $("modelOptions");
+  const numberOptions = $("fleetNumberOptions");
+  const typeValue = normalizeVehicleType($("vehicleType")?.value);
+
+  if (!modelOptions || !numberOptions) return;
+
+  modelOptions.innerHTML = "";
+  numberOptions.innerHTML = "";
+
+  if (!Array.isArray(vehicleCatalogCache) || !typeValue) return;
+
+  const typedVehicles = vehicleCatalogCache.filter(vehicle =>
+    normalizeVehicleType(vehicle.vehicle_type) === typeValue
+  );
+
+  const models = [...new Set(
+    typedVehicles.map(catalogModelName).filter(Boolean)
+  )].sort((a, b) => a.localeCompare(b, "cs"));
+
+  models.forEach(name => {
+    const option = document.createElement("option");
+    option.value = name;
+    modelOptions.appendChild(option);
+  });
+
+  const selectedModel = String($("model")?.value || "")
+    .trim().toLocaleLowerCase("cs");
+
+  const numberVehicles = typedVehicles.filter(vehicle => {
+    if (!vehicle.fleet_number || !/^[1-7]\d{3}$/.test(vehicle.fleet_number)) {
+      return false;
+    }
+
+    if (!selectedModel) return true;
+    return catalogModelName(vehicle).toLocaleLowerCase("cs") === selectedModel;
+  });
+
+  [...new Set(numberVehicles.map(vehicle => vehicle.fleet_number))]
+    .sort((a, b) => a.localeCompare(b, "cs", { numeric: true }))
+    .forEach(number => {
+      const option = document.createElement("option");
+      option.value = number;
+      numberOptions.appendChild(option);
+    });
+}
+
+async function loadCatalogSuggestions() {
+  try {
+    await getVehicleCatalog();
+    refreshCatalogSuggestions();
+  } catch (error) {
+    // Katalog je pomocný: ruční zadávání musí fungovat i bez něj.
+    console.warn("Nabídky katalogu nejsou dostupné:", error);
+  }
+}
+
+$("vehicleType").addEventListener("change", () => {
+  // Při změně typu smažeme jen model/číslo navržené pro předchozí typ.
+  $("model").value = "";
+  $("fleetNumber").value = "";
+  refreshCatalogSuggestions();
+});
+
+$("model").addEventListener("input", refreshCatalogSuggestions);
+
 async function publishSighting(item) {
   return workerRequest("/public-sightings", {
     method: "POST",
@@ -432,7 +501,6 @@ async function publishSighting(item) {
     })
   });
 }
-
 function renderPublicResults(items) {
   const target = $("publicResults");
   target.innerHTML = "";
@@ -628,6 +696,7 @@ async function handlePhoto(file) {
   $("vehicleType").value = "";
   $("model").value = "";
   $("fleetNumber").value = "";
+  refreshCatalogSuggestions();
 
   $("photoLabel").textContent = "Zpracovávám fotografii…";
   $("recognitionStatus").textContent = "Analyzujeme vozidlo...";
@@ -827,7 +896,6 @@ async function createOCRVariants(dataUrl) {
     grayData.data[i + 3] = 255;
 
     const value = gray > 155 ? 255 : 0;
-
     thresholdData.data[i] = value;
     thresholdData.data[i + 1] = value;
     thresholdData.data[i + 2] = value;
@@ -901,7 +969,6 @@ async function readFleetNumber(dataUrl) {
 
   return best[0];
 }
-
 /*
  * HLAVNÍ ANALÝZA VOZIDLA
  *
@@ -1165,6 +1232,7 @@ async function analyzeVehicle(dataUrl) {
     "AI i OCR mohou chybovat. Před uložením zkontroluj všechny údaje."
   );
 
+  refreshCatalogSuggestions();
   status.textContent = notes.join(" ");
 }
 
@@ -1458,6 +1526,7 @@ $("recordForm").addEventListener("submit", async e => {
 
     $("recognitionStatus").textContent =
       "Po výběru fotografie se zobrazí průběh analýzy.";
+    refreshCatalogSuggestions();
 
     $("locationStatus").textContent = (place
       ? (
@@ -1679,6 +1748,9 @@ async function start() {
     records.sort((a, b) =>
       new Date(b.date) - new Date(a.date)
     );
+
+    // Načtení katalogu běží na pozadí; aplikaci neblokuje.
+    loadCatalogSuggestions();
 
     if (profile.username) {
       showApp();
