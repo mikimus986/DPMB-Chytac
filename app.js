@@ -1,3 +1,4 @@
+
 // DPMB Chytač – místní sbírka, veřejné sdílení, profil a rozpoznávání vozidel.
 const DB_NAME = "dpmb_chytac_db";
 const DB_VERSION = 1;
@@ -104,6 +105,7 @@ async function dbDelete(id) {
 }
 
 function showAuth(message = "") {
+  if ($("startupView")) $("startupView").hidden = true;
   $("authView").hidden = false;
   $("topbar").hidden = true;
   $("appMain").hidden = true;
@@ -112,6 +114,7 @@ function showAuth(message = "") {
 }
 
 function showApp() {
+  if ($("startupView")) $("startupView").hidden = true;
   $("authView").hidden = true;
   $("topbar").hidden = false;
   $("appMain").hidden = false;
@@ -281,6 +284,7 @@ async function workerRequest(path, options = {}) {
  */
 let vehicleCatalogCache = null;
 let vehicleCatalogLoading = null;
+let vehicleCatalogMessage = "";
 
 function extractCatalogArray(payload) {
   if (Array.isArray(payload)) return payload;
@@ -352,6 +356,7 @@ async function getVehicleCatalog(forceReload = false) {
 
   vehicleCatalogLoading = workerRequest("/vehicle-catalog")
     .then(payload => {
+      vehicleCatalogMessage = String(payload?.message || "");
       vehicleCatalogCache = extractCatalogArray(payload)
         .map(normalizeCatalogVehicle)
         .filter(Boolean);
@@ -422,6 +427,8 @@ async function lookupCatalogByNumber(number) {
 function refreshCatalogSuggestions() {
   const modelOptions = $("modelOptions");
   const numberOptions = $("fleetNumberOptions");
+  const modelSelect = $("modelCatalogSelect");
+  const catalogStatus = $("catalogStatus");
   const typeValue = normalizeVehicleType($("vehicleType")?.value);
 
   if (!modelOptions || !numberOptions) return;
@@ -429,7 +436,26 @@ function refreshCatalogSuggestions() {
   modelOptions.innerHTML = "";
   numberOptions.innerHTML = "";
 
-  if (!Array.isArray(vehicleCatalogCache) || !typeValue) return;
+  if (modelSelect) {
+    modelSelect.innerHTML = "";
+    const placeholder = document.createElement("option");
+    placeholder.value = "";
+    placeholder.textContent = typeValue
+      ? "Vyber model z katalogu"
+      : "Nejdřív vyber typ vozidla";
+    modelSelect.appendChild(placeholder);
+    modelSelect.disabled = !typeValue;
+  }
+
+  if (!Array.isArray(vehicleCatalogCache)) {
+    if (catalogStatus) catalogStatus.textContent = "Katalog se načítá…";
+    return;
+  }
+
+  if (!typeValue) {
+    if (catalogStatus) catalogStatus.textContent = "Nejprve vyber typ vozidla.";
+    return;
+  }
 
   const typedVehicles = vehicleCatalogCache.filter(vehicle =>
     normalizeVehicleType(vehicle.vehicle_type) === typeValue
@@ -443,7 +469,27 @@ function refreshCatalogSuggestions() {
     const option = document.createElement("option");
     option.value = name;
     modelOptions.appendChild(option);
+
+    if (modelSelect) {
+      const selectOption = document.createElement("option");
+      selectOption.value = name;
+      selectOption.textContent = name;
+      modelSelect.appendChild(selectOption);
+    }
   });
+
+  if (modelSelect) {
+    const currentModel = String($("model")?.value || "").trim();
+    modelSelect.value = models.includes(currentModel) ? currentModel : "";
+  }
+
+  if (catalogStatus) {
+    if (models.length) {
+      catalogStatus.textContent = `V katalogu je ${models.length} modelů pro typ ${typeValue}.`;
+    } else {
+      catalogStatus.textContent = vehicleCatalogMessage || `V katalogu zatím nejsou žádné modely pro typ ${typeValue}. Model můžeš zadat ručně.`;
+    }
+  }
 
   const selectedModel = String($("model")?.value || "")
     .trim().toLocaleLowerCase("cs");
@@ -467,23 +513,35 @@ function refreshCatalogSuggestions() {
 }
 
 async function loadCatalogSuggestions() {
+  const catalogStatus = $("catalogStatus");
+  if (catalogStatus) catalogStatus.textContent = "Načítám katalog vozidel…";
+
   try {
     await getVehicleCatalog();
     refreshCatalogSuggestions();
   } catch (error) {
-    // Katalog je pomocný: ruční zadávání musí fungovat i bez něj.
     console.warn("Nabídky katalogu nejsou dostupné:", error);
+    if (catalogStatus) {
+      catalogStatus.textContent = `Katalog se nepodařilo načíst: ${error.message || "neznámá chyba"}. Model můžeš zadat ručně.`;
+    }
   }
 }
 
 $("vehicleType").addEventListener("change", () => {
-  // Při změně typu smažeme jen model/číslo navržené pro předchozí typ.
   $("model").value = "";
   $("fleetNumber").value = "";
   refreshCatalogSuggestions();
 });
 
 $("model").addEventListener("input", refreshCatalogSuggestions);
+
+if ($("modelCatalogSelect")) {
+  $("modelCatalogSelect").addEventListener("change", () => {
+    const selected = $("modelCatalogSelect").value;
+    if (selected) $("model").value = selected;
+    refreshCatalogSuggestions();
+  });
+}
 
 async function publishSighting(item) {
   return workerRequest("/public-sightings", {
@@ -501,6 +559,7 @@ async function publishSighting(item) {
     })
   });
 }
+
 function renderPublicResults(items) {
   const target = $("publicResults");
   target.innerHTML = "";
@@ -896,6 +955,7 @@ async function createOCRVariants(dataUrl) {
     grayData.data[i + 3] = 255;
 
     const value = gray > 155 ? 255 : 0;
+
     thresholdData.data[i] = value;
     thresholdData.data[i + 1] = value;
     thresholdData.data[i + 2] = value;
@@ -969,6 +1029,7 @@ async function readFleetNumber(dataUrl) {
 
   return best[0];
 }
+
 /*
  * HLAVNÍ ANALÝZA VOZIDLA
  *
@@ -1731,13 +1792,22 @@ async function renderMap() {
 // START APLIKACE – bez registrace a bez přihlašování.
 async function start() {
   try {
+    loadProfile();
+
+    if (profile.username) {
+      if ($("startupView")) $("startupView").hidden = false;
+      if ($("startupStatus")) {
+        $("startupStatus").textContent = "Přihlašujeme vás, počkejte prosím";
+      }
+    } else if ($("startupView")) {
+      $("startupView").hidden = true;
+    }
+
     if (!("indexedDB" in window)) {
       throw new Error(
         "Prohlížeč nepodporuje místní ukládání IndexedDB."
       );
     }
-
-    loadProfile();
 
     db = await openDatabase();
 

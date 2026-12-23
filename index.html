@@ -16,7 +16,14 @@
     <div class="header-actions"><span id="accountName" class="account-name"></span><button class="icon-btn" id="profileTopBtn" aria-label="Můj profil">👤</button><button class="icon-btn" id="settingsBtn" aria-label="Informace">ⓘ</button></div>
   </header>
 
-  <section id="authView" class="auth-view">
+  <section id="startupView" class="auth-view" aria-live="polite">
+    <div class="auth-card">
+      <p class="eyebrow">DPMB CHYTAČ</p>
+      <h1 id="startupStatus">Přihlašujeme vás, počkejte prosím</h1>
+    </div>
+  </section>
+
+  <section id="authView" class="auth-view" hidden>
     <div class="auth-card">
       <p class="eyebrow">DPMB CHYTAČ</p>
       <h1>Vítej v Chytači!</h1>
@@ -67,10 +74,16 @@
             <option value="">Vyber typ</option><option>Tramvaj</option><option>Trolejbus</option><option>Autobus</option><option>Jiné</option>
           </select>
         </label>
+        <label>Model z katalogu
+          <select id="modelCatalogSelect" disabled>
+            <option value="">Nejdřív vyber typ vozidla</option>
+          </select>
+          <small id="catalogStatus" class="field-hint" role="status" aria-live="polite">Katalog vozidel se načítá…</small>
+        </label>
         <label>Výrobce a model
-          <input id="model" list="modelOptions" placeholder="Nejdřív vyber typ vozidla" required autocomplete="off">
+          <input id="model" list="modelOptions" placeholder="Vyber model výše nebo ho napiš ručně" required autocomplete="off">
           <datalist id="modelOptions"></datalist>
-          <small class="field-hint">Po výběru typu se nabídnou modely z katalogu. Pokud model chybí, můžeš ho napsat ručně.</small>
+          <small class="field-hint">Pokud model v katalogu chybí, můžeš ho zadat ručně.</small>
         </label>
         <label>Evidenční číslo
           <input id="fleetNumber" list="fleetNumberOptions" placeholder="Např. 1901" inputmode="numeric" required autocomplete="off">
@@ -145,3 +158,37 @@
       <div class="form-card"><h2>O tvé sbírce</h2><p class="muted">Statistiky se počítají z uložených záznamů v tomto zařízení.</p></div>
     </section>
   </main>
+
+  <nav class="bottom-nav" id="bottomNav" hidden>
+    <button class="nav-item active" data-view="homeView"><span>⌂</span>Domů</button>
+    <button class="nav-item" data-view="historyView"><span>▤</span>Historie</button>
+    <button class="nav-add" data-view="addView" aria-label="Přidat">＋</button>
+    <button class="nav-item" data-view="publicSearchView"><span>⌕</span>Hledat</button>
+    <button class="nav-item" data-view="mapView"><span>⌖</span>Mapa</button>
+    <button class="nav-item" data-view="statsView"><span>▥</span>Statistiky</button>
+    <button class="nav-item" data-view="profileView"><span>👤</span>Profil</button>
+  </nav>
+  <dialog id="editDialog" class="edit-dialog">
+    <form id="editForm" class="form-card">
+      <div class="dialog-heading"><h2>Upravit spatření</h2><button type="button" class="text-btn" id="closeEdit">Zavřít</button></div>
+      <label>Typ vozidla<select id="editType" required><option>Tramvaj</option><option>Trolejbus</option><option>Autobus</option><option>Jiné</option></select></label>
+      <label>Výrobce a model<input id="editModel" required></label>
+      <label>Evidenční číslo<input id="editNumber" inputmode="numeric" required></label>
+      <label>Místo spatření<input id="editPlace" placeholder="Např. Česká"></label>
+      <label>Datum a čas<input id="editDate" type="datetime-local" required></label>
+      <label>Poznámka<textarea id="editNote" rows="3"></textarea></label>
+      <p class="hint" id="editGeoStatus">GPS poloha není nastavena.</p>
+      <div class="photo-actions"><button class="secondary" type="button" id="editLocationBtn">◎ Aktualizovat GPS</button><button class="secondary" type="button" id="clearLocationBtn">Odebrat GPS</button></div>
+      <button class="primary big" type="submit">Uložit změny</button>
+    </form>
+  </dialog>
+  <dialog id="infoDialog"><h2>DPMB Chytač</h2><p>Soukromá sbírka, fotografie a profil se ukládají pouze v tomto zařízení. Veřejné spatření se odešle na server jen tehdy, když zaškrtneš zveřejnění. Veřejný záznam obsahuje přezdívku, typ, model, evidenční číslo, místo a datum; fotografie, poznámky a GPS souřadnice zůstávají soukromé. Přezdívka není ověřená identita. Analýza fotografií využívá AI Worker a může se mýlit, proto výsledek vždy zkontroluj.</p><button class="primary" id="closeDialog">Rozumím</button></dialog>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
