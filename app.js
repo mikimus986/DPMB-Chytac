@@ -1,4 +1,3 @@
-
 // DPMB Chytač – místní sbírka, veřejné sdílení, profil a rozpoznávání vozidel.
 const DB_NAME = "dpmb_chytac_db";
 const DB_VERSION = 1;
@@ -276,6 +275,22 @@ async function workerRequest(path, options = {}) {
 
   return payload;
 }
+  const response = await fetch(`${WORKER_URL}${path}`, {
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...(options.headers || {})
+    }
+  });
+
+  const payload = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    throw new Error(payload.error || `Server vrátil chybu ${response.status}.`);
+  }
+
+  return payload;
+}
 
 /*
  * KATALOG VOZIDEL
@@ -518,7 +533,7 @@ async function loadCatalogSuggestions() {
 
   try {
     await getVehicleCatalog();
-    refreshCatalogSuggestions();
+        refreshCatalogSuggestions();
   } catch (error) {
     console.warn("Nabídky katalogu nejsou dostupné:", error);
     if (catalogStatus) {
@@ -778,7 +793,7 @@ async function handlePhoto(file) {
 
     $("recognitionStatus").textContent =
       e.message || "Analýza se nepodařila. Údaje můžeš zadat ručně.";
-  }
+      }
 }
 
 $("photoInput").addEventListener("change", e =>
@@ -1038,7 +1053,7 @@ async function readFleetNumber(dataUrl) {
  * 3. Podle evidenčního čísla ověří model v katalogu.
  */
 async function analyzeVehicle(dataUrl) {
-  const status = $("recognitionStatus");
+    const status = $("recognitionStatus");
 
   status.textContent = "Analyzuji fotografii…";
 
@@ -1298,7 +1313,7 @@ async function analyzeVehicle(dataUrl) {
 }
 
 function setCurrentLocation(target, statusEl) {
-  if (!navigator.geolocation) {
+    if (!navigator.geolocation) {
     statusEl.textContent =
       "Tento prohlížeč polohu nepodporuje.";
     return;
@@ -1558,8 +1573,7 @@ $("recordForm").addEventListener("submit", async e => {
     if ($("publishRecord").checked) {
       try {
         const published = await publishSighting(item);
-
-        item.publicId = published.result?.id || null;
+                item.publicId = published.result?.id || null;
 
         await dbPut(item);
 
@@ -1788,7 +1802,6 @@ async function renderMap() {
 
   setTimeout(() => map.invalidateSize(), 80);
 }
-
 // START APLIKACE – bez registrace a bez přihlašování.
 async function start() {
   try {
