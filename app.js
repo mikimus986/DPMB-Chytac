@@ -275,22 +275,6 @@ async function workerRequest(path, options = {}) {
 
   return payload;
 }
-  const response = await fetch(`${WORKER_URL}${path}`, {
-    ...options,
-    headers: {
-      "Content-Type": "application/json",
-      ...(options.headers || {})
-    }
-  });
-
-  const payload = await response.json().catch(() => ({}));
-
-  if (!response.ok) {
-    throw new Error(payload.error || `Server vrátil chybu ${response.status}.`);
-  }
-
-  return payload;
-}
 
 /*
  * KATALOG VOZIDEL
