@@ -719,6 +719,7 @@ function showView(id) {
 
   if (id === "mapView") setTimeout(renderMap, 100);
   if (id === "profileView") renderProfile();
+  if (id === "weeklyChallengesView") renderWeeklyChallenges();
 }
 
 async function migrateLegacyRecords() {
@@ -1475,6 +1476,131 @@ function fillList(node, arr, empty) {
   arr.forEach(r => node.appendChild(card(r)));
 }
 
+
+/* TÝDENNÍ VÝZVY – vlastní náhodná trojice pro každého lokálního hráče. */
+const WEEKLY_CHALLENGE_KEY = "dpmb_chytac_weekly_challenges_v1";
+
+function getMondayDate(date = new Date()) {
+  const monday = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  monday.setHours(0, 0, 0, 0);
+  return monday;
+}
+
+function weeklyDateKey(date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+function getWeeklyChallengeState() {
+  const monday = getMondayDate();
+  const weekKey = weeklyDateKey(monday);
+  const playerKey = `${WEEKLY_CHALLENGE_KEY}_${profile.username || "guest"}`;
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(playerKey) || "null"); } catch {}
+
+  const available = Array.isArray(window.DPMB_WEEKLY_CHALLENGES)
+    ? window.DPMB_WEEKLY_CHALLENGES.filter(item => item && item.id && item.title && item.description && Number(item.target) > 0)
+    : [];
+
+  if (!saved || saved.weekKey !== weekKey || !Array.isArray(saved.challengeIds)) {
+    const shuffled = [...available];
+    for (let i = shuffled.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    }
+    saved = { weekKey, challengeIds: shuffled.slice(0, 3).map(item => item.id) };
+    localStorage.setItem(playerKey, JSON.stringify(saved));
+  }
+
+  return { ...saved, monday, available };
+}
+
+function getChallengeManufacturer(model) {
+  const value = String(model || "").trim();
+  const known = ["Pragoimex", "Iveco", "Irisbus", "Solaris", "Škoda", "Skoda", "Tatra", "ČKD", "CKD", "SOR"];
+  return known.find(name => value.toLocaleLowerCase("cs").startsWith(name.toLocaleLowerCase("cs"))) || "";
+}
+
+function getWeeklyPhotoRecords(monday) {
+  const start = monday.getTime();
+  const end = start + 7 * 24 * 60 * 60 * 1000;
+  return records.filter(item => {
+    const time = new Date(item.date).getTime();
+    return Number.isFinite(time) && time >= start && time < end &&
+      typeof item.photo === "string" && item.photo.startsWith("data:image/");
+  });
+}
+
+function getWeeklyChallengeProgress(challenge, weekRecords) {
+  const countType = type => weekRecords.filter(item => item.type === type).length;
+  const unique = values => new Set(values.map(value => String(value || "").trim().toLocaleLowerCase("cs")).filter(Boolean)).size;
+  switch (challenge.kind) {
+    case "total": return weekRecords.length;
+    case "type_count": return countType(challenge.type);
+    case "type_total": return weekRecords.filter(item => challenge.types.includes(item.type)).length;
+    case "type_mix": {
+      const completed = Object.entries(challenge.requirements || {}).reduce((sum, [type, target]) => sum + Math.min(countType(type), target), 0);
+      return completed;
+    }
+    case "unique_models": return unique(weekRecords.map(item => item.model));
+    case "unique_models_type": return unique(weekRecords.filter(item => item.type === challenge.type).map(item => item.model));
+    case "unique_manufacturers": return unique(weekRecords.map(item => getChallengeManufacturer(item.model)));
+    case "unique_types": return unique(weekRecords.map(item => item.type));
+    case "same_model": return Math.max(0, ...Object.values(weekRecords.reduce((groups, item) => {
+      const key = String(item.model || "").trim().toLocaleLowerCase("cs");
+      if (key) groups[key] = (groups[key] || 0) + 1;
+      return groups;
+    }, {})));
+    case "unique_places": return unique(weekRecords.map(item => item.place));
+    case "same_place": return Math.max(0, ...Object.values(weekRecords.reduce((groups, item) => {
+      const key = String(item.place || "").trim().toLocaleLowerCase("cs");
+      if (key) groups[key] = (groups[key] || 0) + 1;
+      return groups;
+    }, {})));
+    case "model_mix": {
+      return Object.entries(challenge.requirements || {}).reduce((sum, [type, target]) => {
+        const models = unique(weekRecords.filter(item => item.type === type).map(item => item.model));
+        return sum + Math.min(models, target);
+      }, 0);
+    }
+    default: return 0;
+  }
+}
+
+function renderWeeklyChallenges() {
+  const target = $("weeklyChallengeList");
+  if (!target) return;
+  const state = getWeeklyChallengeState();
+  const weekRecords = getWeeklyPhotoRecords(state.monday);
+  const mondayLabel = state.monday.toLocaleDateString("cs-CZ");
+  const nextMonday = new Date(state.monday);
+  nextMonday.setDate(nextMonday.getDate() + 7);
+  $("weeklyChallengeWeek").textContent = `Tvoje 3 náhodné výzvy · týden od ${mondayLabel} do ${new Date(nextMonday.getTime() - 1).toLocaleDateString("cs-CZ")}. Obnoví se v pondělí.`;
+  const selected = state.challengeIds.map(id => state.available.find(item => item.id === id)).filter(Boolean);
+  if (!selected.length) {
+    target.className = "weekly-challenge-list empty";
+    target.textContent = "V katalogu nejsou dostupné žádné výzvy.";
+    return;
+  }
+  target.className = "weekly-challenge-list";
+  target.innerHTML = "";
+  selected.forEach(challenge => {
+    const progress = getWeeklyChallengeProgress(challenge, weekRecords);
+    const goal = Number(challenge.target);
+    const done = progress >= goal;
+    const percent = Math.min(100, Math.round(progress / goal * 100));
+    const card = document.createElement("article");
+    card.className = `weekly-challenge-card${done ? " completed" : ""}`;
+    card.innerHTML = `
+      <div class="weekly-challenge-top"><span class="weekly-challenge-icon">${done ? "✓" : "🏆"}</span><span class="weekly-challenge-status">${done ? "Splněno" : "Probíhá"}</span></div>
+      <strong>${escapeHtml(challenge.title)}</strong>
+      <p>${escapeHtml(challenge.description)}</p>
+      <div class="weekly-progress"><span style="width:${percent}%"></span></div>
+      <small class="weekly-progress-text">${progress} / ${goal}</small>`;
+    target.appendChild(card);
+  });
+}
+
 function render() {
   const unique = uniqueVehicleCount();
 
@@ -1492,6 +1618,7 @@ function render() {
     records.filter(r => r.type === "Autobus").length;
 
   renderProfile();
+  renderWeeklyChallenges();
 
   fillList(
     $("recentList"),
