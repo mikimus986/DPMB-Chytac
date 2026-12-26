@@ -29,13 +29,16 @@ const REWARDS = [
 const AVATARS = ["🚋", "🚎", "🚌", "🚍", "🚉", "🚦", "🚏", "🚲"];
 
 const ACCESSORY_ICONS = {
-  none: "",
-  cap: "🧢",
-  uniform: "👔",
-  gold: "🏅",
-  dp: "🚍",
-  legend: "⭐"
+  none: "", cap: "🧢", uniform: "👔", gold: "🏅", dp: "🚍", legend: "⭐",
+  special_1823: "📱", special_1723: "🚩 🏳", special_1018: "🎉"
 };
+
+// Speciální odměny za vyfocení konkrétních vozů.
+const SPECIAL_VEHICLE_REWARDS = [
+  { number: "1823", id: "special_1823", name: "📱" },
+  { number: "1723", id: "special_1723", name: "🚩 a 🏳" },
+  { number: "1018", id: "special_1018", name: "🎉" }
+];
 
 function loadProfile() {
   try {
@@ -50,6 +53,10 @@ function loadProfile() {
   if (!Object.prototype.hasOwnProperty.call(ACCESSORY_ICONS, profile.accessory)) {
     profile.accessory = "none";
   }
+  if (!Array.isArray(profile.specialRewards)) profile.specialRewards = [];
+  profile.specialRewards = profile.specialRewards.filter(id =>
+    SPECIAL_VEHICLE_REWARDS.some(reward => reward.id === id)
+  );
 }
 
 function saveProfile() {
@@ -157,6 +164,24 @@ function unlockedRewards() {
   return REWARDS.filter(reward => reward.count <= count);
 }
 
+function unlockedAccessoryIds() {
+  return [...unlockedRewards().map(reward => reward.id), ...(profile.specialRewards || [])];
+}
+
+function grantSpecialVehicleReward(item) {
+  if (!item.photo) return "";
+  const number = String(item.number || "").trim();
+  const reward = SPECIAL_VEHICLE_REWARDS.find(entry => entry.number === number);
+  if (!reward || profile.specialRewards.includes(reward.id)) return "";
+
+  profile.specialRewards.push(reward.id);
+  saveProfile();
+  const wording = reward.id === "special_1723"
+    ? `kosmetické doplňky: ${reward.name}`
+    : `kosmetický doplněk: ${reward.name}`;
+  return `Za vyfocení speciálního vozidla získáváte ${wording}.`;
+}
+
 function renderAvatar() {
   const icon = $("avatarIcon");
   const accessory = $("avatarAccessoryPreview");
@@ -193,7 +218,15 @@ function renderProfile() {
     accessorySelect.appendChild(option);
   });
 
-  accessorySelect.value = unlocked.some(r => r.id === current) ? current : "none";
+  SPECIAL_VEHICLE_REWARDS.filter(reward => profile.specialRewards.includes(reward.id))
+    .forEach(reward => {
+      const option = document.createElement("option");
+      option.value = reward.id;
+      option.textContent = reward.name;
+      accessorySelect.appendChild(option);
+    });
+
+  accessorySelect.value = unlockedAccessoryIds().includes(current) ? current : "none";
 
   $("profileUsername").value = profile.username;
   $("avatarStyle").value = profile.avatar;
@@ -206,18 +239,26 @@ function renderProfile() {
   REWARDS.forEach(reward => {
     const isUnlocked = count >= reward.count;
     const row = document.createElement("div");
-
     row.className = `reward-row${isUnlocked ? " unlocked" : " locked"}`;
-
     row.innerHTML = `
       <span class="reward-icon">${reward.icon}</span>
-      <span class="reward-copy">
-        <strong>${reward.name}</strong>
+      <span class="reward-copy"><strong>${reward.name}</strong>
         <small>${reward.count === 0 ? "Od začátku" : `${reward.count} různých vozidel`} · ${reward.description}</small>
       </span>
-      <span class="reward-state">${isUnlocked ? "Odemčeno ✓" : "🔒"}</span>
-    `;
+      <span class="reward-state">${isUnlocked ? "Odemčeno ✓" : "🔒"}</span>`;
+    rewardList.appendChild(row);
+  });
 
+  SPECIAL_VEHICLE_REWARDS.forEach(reward => {
+    const isUnlocked = profile.specialRewards.includes(reward.id);
+    const row = document.createElement("div");
+    row.className = `reward-row${isUnlocked ? " unlocked" : " locked"}`;
+    row.innerHTML = `
+      <span class="reward-icon">${reward.name}</span>
+      <span class="reward-copy"><strong>Speciální vozidlo ${reward.number}</strong>
+        <small>Za vyfocení vozidla ev. č. ${reward.number}</small>
+      </span>
+      <span class="reward-state">${isUnlocked ? "Odemčeno ✓" : "🔒"}</span>`;
     rewardList.appendChild(row);
   });
 
@@ -1551,6 +1592,7 @@ $("recordForm").addEventListener("submit", async e => {
     await dbPut(item);
 
     records.unshift(item);
+    const specialRewardMessage = grantSpecialVehicleReward(item);
 
     let publicMessage = "";
 
@@ -1598,6 +1640,10 @@ $("recordForm").addEventListener("submit", async e => {
     render();
 
     showView("historyView");
+    if (specialRewardMessage) {
+      renderProfile();
+      alert(specialRewardMessage);
+    }
   } catch (err) {
     console.error(err);
 
