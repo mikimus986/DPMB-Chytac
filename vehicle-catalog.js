@@ -1,16 +1,18 @@
 /*
- * DPMB Chytač – katalog vozidel spravovaný přímo v GitHubu.
+ * DPMB Chytač – katalog typů a modelů vozidel spravovaný přímo na GitHubu.
  *
- * Jak přidat vozidlo:
- * { vehicle_type: "Tramvaj", manufacturer: "Škoda", model: "13T", fleet_number: "1901" }
+ * Do katalogu patří pouze typ vozidla, výrobce a model.
+ * Evidenční čísla sem NEPIŠ – hráč je zadá sám, případně je doplní analýza fotografie.
  *
  * Povolené typy: "Tramvaj", "Trolejbus", "Autobus".
- * fleet_number je nepovinné. Jedna modelová řada může mít více záznamů
- * s různými evidenčními čísly.
+ *
+ * Příklad:
+ * { vehicle_type: "Tramvaj", manufacturer: "Škoda", model: "13T" }
+ * { vehicle_type: "Trolejbus", manufacturer: "Škoda", model: "26Tr" }
+ * { vehicle_type: "Autobus", manufacturer: "SOR", model: "NS 12" }
  *
  * Tento soubor upravuj přímo na GitHubu. Změny se projeví po nasazení Pages.
  */
 window.DPMB_VEHICLE_CATALOG = [
-  // PŘÍKLAD:
-  // { vehicle_type: "Tramvaj", manufacturer: "Škoda", model: "13T", fleet_number: "1901" },
+  // Sem přidávej modely bez evidenčních čísel.
 ];
