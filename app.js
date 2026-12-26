@@ -169,16 +169,40 @@ function unlockedAccessoryIds() {
 }
 
 function grantSpecialVehicleReward(item) {
-  if (!item.photo) return "";
-  const number = String(item.number || "").trim();
+  // Odměna náleží pouze za záznam s přiloženou fotografií.
+  if (
+    !item ||
+    typeof item.photo !== "string" ||
+    !item.photo.startsWith("data:image/")
+  ) {
+    return "";
+  }
+
+  // Rozhoduje evidenční číslo z uloženého formuláře.
+  const number = String(item.number || "").replace(/\D/g, "");
   const reward = SPECIAL_VEHICLE_REWARDS.find(entry => entry.number === number);
-  if (!reward || profile.specialRewards.includes(reward.id)) return "";
+  if (!reward) return "";
+
+  if (!Array.isArray(profile.specialRewards)) {
+    profile.specialRewards = [];
+  }
+
+  // Každou speciální odměnu lze získat pouze jednou.
+  if (profile.specialRewards.includes(reward.id)) return "";
 
   profile.specialRewards.push(reward.id);
-  saveProfile();
+
+  try {
+    saveProfile();
+  } catch (error) {
+    profile.specialRewards = profile.specialRewards.filter(id => id !== reward.id);
+    throw error;
+  }
+
   const wording = reward.id === "special_1723"
     ? `kosmetické doplňky: ${reward.name}`
     : `kosmetický doplněk: ${reward.name}`;
+
   return `Za vyfocení speciálního vozidla získáváte ${wording}.`;
 }
 
@@ -1590,7 +1614,13 @@ $("recordForm").addEventListener("submit", async e => {
     await dbPut(item);
 
     records.unshift(item);
-    const specialRewardMessage = grantSpecialVehicleReward(item);
+
+    let specialRewardMessage = "";
+    try {
+      specialRewardMessage = grantSpecialVehicleReward(item);
+    } catch (rewardError) {
+      console.error("Chyba při přidělování speciální odměny:", rewardError);
+    }
 
     let publicMessage = "";
 
