@@ -289,7 +289,7 @@ async function saveCatalogVehicle(request, env, corsHeaders) {
 
     if (!ALLOWED_TYPES.has(vehicleType)) return json({ error: "Vyber platný typ vozidla." }, 400, corsHeaders);
     if (!manufacturer || !model) return json({ error: "Vyplň výrobce i model." }, 400, corsHeaders);
-    if (fleetNumber && !/^\\d{1,6}$/.test(fleetNumber)) return json({ error: "Evidenční číslo musí obsahovat 1 až 6 číslic." }, 400, corsHeaders);
+    if (fleetNumber && !/^\d{1,6}$/.test(fleetNumber)) return json({ error: "Evidenční číslo musí obsahovat 1 až 6 číslic." }, 400, corsHeaders);
     if (!["active", "retired"].includes(status)) return json({ error: "Neplatný stav vozidla." }, 400, corsHeaders);
 
     const row = {
@@ -299,7 +299,7 @@ async function saveCatalogVehicle(request, env, corsHeaders) {
       fleet_number: fleetNumber || null,
       status
     };
-    const base = `${env.SUPABASE_URL.replace(/\\/+$/, "")}/rest/v1/vehicle_catalog`;
+    const base = `${env.SUPABASE_URL.replace(/\/+$/, "")}/rest/v1/vehicle_catalog`;
     let endpoint = base;
     let method = "POST";
 
