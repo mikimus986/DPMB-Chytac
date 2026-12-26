@@ -349,6 +349,7 @@ async function workerRequest(path, options = {}) {
 let vehicleCatalogCache = null;
 let vehicleCatalogLoading = null;
 let vehicleCatalogMessage = "";
+let catalogAdminToken = "";
 
 function extractCatalogArray(payload) {
   if (Array.isArray(payload)) return payload;
@@ -591,6 +592,160 @@ async function loadCatalogSuggestions() {
   }
 }
 
+function setCatalogAdminStatus(message, isError = false) {
+  const status = $("catalogAdminStatus");
+  if (!status) return;
+  status.textContent = message;
+  status.style.color = isError ? "#a51f2b" : "";
+}
+
+function resetCatalogEditor() {
+  $("catalogEditorForm").reset();
+  $("catalogEditId").value = "";
+  $("catalogEditorTitle").textContent = "Přidat položku katalogu";
+}
+
+function renderCatalogAdminList() {
+  const target = $("catalogAdminList");
+  const rows = [...(vehicleCatalogCache || [])].sort((a, b) => {
+    const left = [a.vehicle_type, a.manufacturer, a.model, a.fleet_number].join(" ");
+    const right = [b.vehicle_type, b.manufacturer, b.model, b.fleet_number].join(" ");
+    return left.localeCompare(right, "cs", { numeric: true });
+  });
+
+  target.innerHTML = "";
+  if (!rows.length) {
+    target.className = "record-list empty";
+    target.textContent = "Katalog je prázdný.";
+    return;
+  }
+
+  target.className = "record-list";
+  rows.forEach(vehicle => {
+    const raw = vehicle.raw || {};
+    const row = document.createElement("article");
+    row.className = "catalog-admin-row";
+    row.innerHTML = `
+      <div class="catalog-admin-copy">
+        <strong>${escapeHtml([vehicle.manufacturer, vehicle.model].filter(Boolean).join(" "))}</strong>
+        <small>${escapeHtml(vehicle.vehicle_type)} · ${escapeHtml(vehicle.fleet_number || "Bez ev. čísla")} · ${raw.status === "retired" ? "Vyřazené" : "Aktivní"}</small>
+      </div>
+      <div class="catalog-admin-actions">
+        <button class="secondary" type="button" data-catalog-edit>${raw.id ? "Upravit" : "Bez ID"}</button>
+        <button class="text-btn delete-btn" type="button" data-catalog-delete ${raw.id ? "" : "disabled"}>Smazat</button>
+      </div>
+    `;
+
+    const editButton = row.querySelector("[data-catalog-edit]");
+    const deleteButton = row.querySelector("[data-catalog-delete]");
+
+    if (raw.id) {
+      editButton.addEventListener("click", () => {
+        $("catalogEditId").value = String(raw.id);
+        $("catalogEditType").value = vehicle.vehicle_type;
+        $("catalogEditManufacturer").value = vehicle.manufacturer;
+        $("catalogEditModel").value = vehicle.model;
+        $("catalogEditNumber").value = vehicle.fleet_number;
+        $("catalogEditStatus").value = raw.status === "retired" ? "retired" : "active";
+        $("catalogEditorTitle").textContent = "Upravit položku katalogu";
+        $("catalogEditorForm").scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+
+      deleteButton.addEventListener("click", async () => {
+        if (!confirm(`Opravdu smazat ${vehicle.manufacturer} ${vehicle.model}${vehicle.fleet_number ? " · ev. č. " + vehicle.fleet_number : ""} z katalogu?`)) return;
+        deleteButton.disabled = true;
+        try {
+          await workerRequest(`/vehicle-catalog?id=${encodeURIComponent(String(raw.id))}`, {
+            method: "DELETE",
+            headers: { "X-Catalog-Admin-Token": catalogAdminToken }
+          });
+          await loadCatalogAdminRows();
+          setCatalogAdminStatus("Položka byla smazána.");
+        } catch (error) {
+          setCatalogAdminStatus(error.message || "Mazání se nepodařilo.", true);
+          deleteButton.disabled = false;
+        }
+      });
+    }
+    target.appendChild(row);
+  });
+}
+
+async function loadCatalogAdminRows() {
+  if (!catalogAdminToken) return;
+  $("catalogAdminList").className = "record-list empty";
+  $("catalogAdminList").textContent = "Načítám katalog…";
+  try {
+    await getVehicleCatalog(true);
+    renderCatalogAdminList();
+  } catch (error) {
+    $("catalogAdminList").className = "record-list empty";
+    $("catalogAdminList").textContent = error.message || "Katalog se nepodařilo načíst.";
+  }
+}
+
+$("catalogAdminLoginForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  const button = $("catalogAdminLoginForm").querySelector('[type="submit"]');
+  const candidate = $("catalogAdminTokenInput").value.trim();
+  button.disabled = true;
+  setCatalogAdminStatus("Ověřuji administrační klíč…");
+  try {
+    await workerRequest("/vehicle-catalog/admin-check", {
+      headers: { "X-Catalog-Admin-Token": candidate }
+    });
+    catalogAdminToken = candidate;
+    $("catalogEditorPanel").hidden = false;
+    $("catalogAdminTokenInput").value = "";
+    setCatalogAdminStatus("Správa katalogu je odemčená.");
+    await loadCatalogAdminRows();
+  } catch (error) {
+    catalogAdminToken = "";
+    $("catalogEditorPanel").hidden = true;
+    setCatalogAdminStatus(error.message || "Ověření se nepodařilo.", true);
+  } finally {
+    button.disabled = false;
+  }
+});
+
+$("catalogEditorForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  if (!catalogAdminToken) {
+    setCatalogAdminStatus("Nejdřív odemkni správu katalogu.", true);
+    return;
+  }
+  const button = $("catalogEditorForm").querySelector('[type="submit"]');
+  button.disabled = true;
+  setCatalogAdminStatus("Ukládám položku katalogu…");
+  const row = {
+    id: $("catalogEditId").value || undefined,
+    vehicle_type: $("catalogEditType").value,
+    manufacturer: $("catalogEditManufacturer").value.trim(),
+    model: $("catalogEditModel").value.trim(),
+    fleet_number: $("catalogEditNumber").value.trim(),
+    status: $("catalogEditStatus").value
+  };
+  try {
+    await workerRequest("/vehicle-catalog", {
+      method: "POST",
+      headers: { "X-Catalog-Admin-Token": catalogAdminToken },
+      body: JSON.stringify(row)
+    });
+    resetCatalogEditor();
+    await loadCatalogAdminRows();
+    await getVehicleCatalog(true);
+    refreshCatalogSuggestions();
+    setCatalogAdminStatus("Položka katalogu byla uložena. Nabídky modelů jsou aktualizované.");
+  } catch (error) {
+    setCatalogAdminStatus(error.message || "Uložení se nepodařilo.", true);
+  } finally {
+    button.disabled = false;
+  }
+});
+
+$("catalogEditorCancel").addEventListener("click", resetCatalogEditor);
+$("catalogReloadButton").addEventListener("click", loadCatalogAdminRows);
+
 $("vehicleType").addEventListener("change", () => {
   $("model").value = "";
   $("fleetNumber").value = "";
@@ -707,6 +862,7 @@ function showView(id) {
 
   if (id === "mapView") setTimeout(renderMap, 100);
   if (id === "profileView") renderProfile();
+  if (id === "catalogAdminView" && catalogAdminToken) loadCatalogAdminRows();
 }
 
 async function migrateLegacyRecords() {
