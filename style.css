@@ -62,3 +62,20 @@ main{max-width:680px;margin:auto;padding:20px 17px 30px}.view{display:none}.view
   .public-search-form{flex-direction:column}
   .public-search-form .search,.public-search-form button{width:100%}
 }
+
+
+/* Správa katalogu vozidel */
+#catalogEditorPanel{margin-top:16px}
+#catalogAdminLoginForm{display:grid;gap:14px}
+#catalogAdminLoginForm label{display:grid;gap:7px;font-weight:700}
+#catalogAdminLoginForm input,#catalogEditorForm input,#catalogEditorForm select{width:100%;padding:12px;border:1px solid var(--line);border-radius:11px;background:#fff;color:var(--ink);font:inherit}
+#catalogEditorForm{display:grid;gap:13px;margin-top:16px}
+#catalogEditorForm label{display:grid;gap:6px;font-weight:700}
+#catalogEditorForm .field-hint{font-weight:400}
+.catalog-admin-row{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:13px}
+.catalog-admin-copy{min-width:0;flex:1}
+.catalog-admin-copy strong,.catalog-admin-copy small{display:block;overflow-wrap:anywhere}
+.catalog-admin-copy small{color:var(--muted);font-size:11px;margin-top:4px}
+.catalog-admin-actions{display:flex;flex-direction:column;gap:7px;flex:none}
+.catalog-admin-actions button{padding:7px 10px;font-size:11px}
+@media(max-width:390px){.catalog-admin-row{gap:7px;padding:10px}.catalog-admin-actions button{padding:7px;font-size:10px}}
