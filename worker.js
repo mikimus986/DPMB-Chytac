@@ -11,6 +11,7 @@
  *   OPENAI_API_KEY = Secret
  *   SUPABASE_URL = https://gxqgwyiluyfppapjjlhn.supabase.co
  *   SUPABASE_SERVICE_ROLE_KEY = Secret
+ *   CATALOG_ADMIN_TOKEN = Secret (private key for catalog editing)
  *   OPENAI_MODEL = gpt-4.1-mini (optional variable)
  */
 const DEFAULT_MODEL = "gpt-4.1-mini";
