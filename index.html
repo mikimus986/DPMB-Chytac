@@ -106,6 +106,12 @@
       </form>
     </section>
 
+
+    <section class="view" id="weeklyChallengesView">
+      <div class="page-heading"><p class="eyebrow">TÝDENNÍ ÚKOLY</p><h1>Týdenní výzvy</h1><p class="muted" id="weeklyChallengeWeek">Každé pondělí na tebe čekají 3 nové náhodné výzvy.</p></div>
+      <div id="weeklyChallengeList" class="weekly-challenge-list"></div>
+    </section>
+
     <section class="view" id="historyView">
       <div class="page-heading"><p class="eyebrow">MOJE SBÍRKA</p><h1>Historie spatření</h1></div>
       <input id="searchInput" class="search" placeholder="⌕  Hledat Evidenční číslo nebo typ…">
@@ -160,6 +166,7 @@
   <nav class="bottom-nav" id="bottomNav" hidden>
     <button class="nav-item active" data-view="homeView"><span>⌂</span>Domů</button>
     <button class="nav-item" data-view="historyView"><span>▤</span>Historie</button>
+    <button class="nav-item" data-view="weeklyChallengesView"><span>🏆</span>Výzvy</button>
     <button class="nav-add" data-view="addView" aria-label="Přidat">＋</button>
     <button class="nav-item" data-view="publicSearchView"><span>⌕</span>Hledat</button>
     <button class="nav-item" data-view="mapView"><span>⌖</span>Mapa</button>
@@ -188,6 +195,7 @@
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <script src="config.js"></script>
   <script src="vehicle-catalog.js"></script>
+  <script src="weekly-challenges.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
