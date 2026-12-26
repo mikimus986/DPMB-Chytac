@@ -24,8 +24,8 @@ export default {
     const requestOrigin = request.headers.get("Origin") || "";
     const corsHeaders = {
       "Access-Control-Allow-Origin": allowedOrigin || "null",
-      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type",
+      "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE, OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type, X-Catalog-Admin-Token",
       "Access-Control-Max-Age": "86400",
       "Vary": "Origin"
     };
@@ -39,9 +39,18 @@ export default {
 
     const url = new URL(request.url);
 
-    if (url.pathname === "/vehicle-catalog") {
+    if (url.pathname === "/vehicle-catalog/admin-check") {
       if (request.method !== "GET") return json({ error: "Použij GET." }, 405, corsHeaders);
-      return getVehicleCatalog(env, corsHeaders);
+      if (!isCatalogAdmin(request, env)) return json({ error: "Nesprávný administrační klíč katalogu." }, 403, corsHeaders);
+      return json({ ok: true }, 200, corsHeaders);
+    }
+
+    if (url.pathname === "/vehicle-catalog") {
+      if (request.method === "GET") return getVehicleCatalog(env, corsHeaders);
+      if (!isCatalogAdmin(request, env)) return json({ error: "Pro úpravu katalogu je nutné administrační oprávnění." }, 403, corsHeaders);
+      if (request.method === "POST") return saveCatalogVehicle(request, env, corsHeaders);
+      if (request.method === "DELETE") return deleteCatalogVehicle(url, env, corsHeaders);
+      return json({ error: "Nepodporovaná metoda." }, 405, corsHeaders);
     }
 
     if (url.pathname === "/analyze") {
@@ -257,6 +266,89 @@ async function getVehicleCatalog(env, corsHeaders) {
   const catalog = await loadVehicleCatalog(env);
   if (!catalog.length) return json({ results: [], message: "Katalog je prázdný nebo nedostupný." }, 200, corsHeaders);
   return json({ results: catalog }, 200, corsHeaders);
+}
+
+function isCatalogAdmin(request, env) {
+  const expected = String(env.CATALOG_ADMIN_TOKEN || "");
+  const supplied = String(request.headers.get("X-Catalog-Admin-Token") || "");
+  return Boolean(expected && supplied && supplied === expected);
+}
+
+async function saveCatalogVehicle(request, env, corsHeaders) {
+  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) {
+    return json({ error: "Databáze katalogu není nakonfigurovaná." }, 500, corsHeaders);
+  }
+
+  try {
+    const body = await request.json();
+    const vehicleType = String(body.vehicle_type || "").trim();
+    const manufacturer = String(body.manufacturer || "").trim().slice(0, 80);
+    const model = String(body.model || "").trim().slice(0, 100);
+    const fleetNumber = String(body.fleet_number || "").trim().slice(0, 12);
+    const status = String(body.status || "active").trim();
+
+    if (!ALLOWED_TYPES.has(vehicleType)) return json({ error: "Vyber platný typ vozidla." }, 400, corsHeaders);
+    if (!manufacturer || !model) return json({ error: "Vyplň výrobce i model." }, 400, corsHeaders);
+    if (fleetNumber && !/^\\d{1,6}$/.test(fleetNumber)) return json({ error: "Evidenční číslo musí obsahovat 1 až 6 číslic." }, 400, corsHeaders);
+    if (!["active", "retired"].includes(status)) return json({ error: "Neplatný stav vozidla." }, 400, corsHeaders);
+
+    const row = {
+      vehicle_type: vehicleType,
+      manufacturer,
+      model,
+      fleet_number: fleetNumber || null,
+      status
+    };
+    const base = `${env.SUPABASE_URL.replace(/\\/+$/, "")}/rest/v1/vehicle_catalog`;
+    let endpoint = base;
+    let method = "POST";
+
+    if (body.id !== undefined && body.id !== null && String(body.id).trim()) {
+      endpoint += `?id=eq.${encodeURIComponent(String(body.id).trim())}`;
+      method = "PATCH";
+    }
+
+    const response = await fetch(endpoint, {
+      method,
+      headers: supabaseHeaders(env, { "Prefer": "return=representation" }),
+      body: JSON.stringify(row)
+    });
+    const data = await response.json().catch(() => []);
+    if (!response.ok) {
+      return json({ error: "Záznam katalogu se nepodařilo uložit.", detail: data.message || data.details || "" }, 502, corsHeaders);
+    }
+    if (method === "PATCH" && (!Array.isArray(data) || !data.length)) {
+      return json({ error: "Upravovaný záznam nebyl v katalogu nalezen." }, 404, corsHeaders);
+    }
+    return json({ result: Array.isArray(data) ? data[0] || null : null }, 200, corsHeaders);
+  } catch (error) {
+    return json({ error: "Uložení katalogu se nepodařilo zpracovat.", detail: error.message }, 500, corsHeaders);
+  }
+}
+
+async function deleteCatalogVehicle(url, env, corsHeaders) {
+  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) {
+    return json({ error: "Databáze katalogu není nakonfigurovaná." }, 500, corsHeaders);
+  }
+  const id = String(url.searchParams.get("id") || "").trim();
+  if (!id) return json({ error: "Chybí ID záznamu." }, 400, corsHeaders);
+
+  try {
+    const endpoint = new URL(`${env.SUPABASE_URL.replace(/\\/+$/, "")}/rest/v1/vehicle_catalog`);
+    endpoint.searchParams.set("id", `eq.${id}`);
+    const response = await fetch(endpoint, {
+      method: "DELETE",
+      headers: supabaseHeaders(env, { "Prefer": "return=representation" })
+    });
+    const data = await response.json().catch(() => []);
+    if (!response.ok) {
+      return json({ error: "Záznam katalogu se nepodařilo smazat.", detail: data.message || "" }, 502, corsHeaders);
+    }
+    if (!Array.isArray(data) || !data.length) return json({ error: "Záznam nebyl nalezen." }, 404, corsHeaders);
+    return json({ ok: true }, 200, corsHeaders);
+  } catch (error) {
+    return json({ error: "Mazání katalogu se nepodařilo zpracovat.", detail: error.message }, 500, corsHeaders);
+  }
 }
 
 function supabaseHeaders(env, extra = {}) {
