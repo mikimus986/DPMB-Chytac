@@ -43,6 +43,7 @@ const SPECIAL_VEHICLE_REWARDS = [
 ];
 
 function loadProfile() {
+  let migrated = false;
   try {
     const saved = JSON.parse(localStorage.getItem(PROFILE_KEY) || "{}");
     profile = { ...profile, ...saved };
@@ -56,14 +57,28 @@ function loadProfile() {
     profile.accessory = "none";
   }
   if (!Array.isArray(profile.specialRewards)) profile.specialRewards = [];
-  // Zpětná kompatibilita: starý společný doplněk 1723 převedeme na oba samostatné.
+
+  // Migrace staré společné odměny za vůz 1723 na dva samostatné doplňky.
   if (profile.specialRewards.includes("special_1723")) {
     profile.specialRewards = profile.specialRewards.filter(id => id !== "special_1723");
     profile.specialRewards.push("special_1723_flag", "special_1723_white");
+    migrated = true;
   }
+  // Starší verze mohla mít společný doplněk uložený přímo jako vybavený.
+  if (profile.accessory === "special_1723") {
+    profile.accessory = "special_1723_flag";
+    profile.specialRewards.push("special_1723_flag", "special_1723_white");
+    migrated = true;
+  }
+
+  const before = JSON.stringify(profile.specialRewards);
   profile.specialRewards = [...new Set(profile.specialRewards)].filter(id =>
     SPECIAL_VEHICLE_REWARDS.some(reward => reward.id === id)
   );
+  if (before !== JSON.stringify(profile.specialRewards)) migrated = true;
+
+  // Migraci uložíme hned, aby se po dalším spuštění znovu neztratila.
+  if (migrated) saveProfile();
 }
 
 function saveProfile() {
