@@ -11,11 +11,11 @@ window.DPMB_VEHICLE_CATALOG = [
   // TRAMVAJE
   { vehicle_type: "Tramvaj", manufacturer: "ČKD", model: "KT8D5R.N2" },
   { vehicle_type: "Tramvaj", manufacturer: "ČKD", model: "KT8D5N" },
-  { vehicle_type: "Tramvaj", manufacturer: "Pragoimex", model: "Anitra" },
+  { vehicle_type: "Tramvaj", manufacturer: "Škoda", model: "Anitra" },
   { vehicle_type: "Tramvaj", manufacturer: "Pragoimex", model: "K3R-N" },
   { vehicle_type: "Tramvaj", manufacturer: "Pragoimex", model: "Vario LF2R.E" },
   { vehicle_type: "Tramvaj", manufacturer: "Pragoimex", model: "Vario LFR.E" },
-  { vehicle_type: "Tramvaj", manufacturer: "Stadler", model: "EVO2" },
+  { vehicle_type: "Tramvaj", manufacturer: "Pragoimex", model: "EVO2" },
   { vehicle_type: "Tramvaj", manufacturer: "Škoda", model: "13T" },
   { vehicle_type: "Tramvaj", manufacturer: "Škoda", model: "45T" },
   { vehicle_type: "Tramvaj", manufacturer: "Tatra", model: "K2" },
