@@ -30,13 +30,15 @@ const AVATARS = ["🚋", "🚎", "🚌", "🚍", "🚉", "🚦", "🚏", "🚲"]
 
 const ACCESSORY_ICONS = {
   none: "", cap: "🧢", uniform: "👔", gold: "🏅", dp: "🚍", legend: "⭐",
-  special_1823: "📱", special_1723: "🚩 🏳", special_1018: "🎉"
+  special_1823: "📱", special_1723_flag: "🚩", special_1723_white: "🏳", special_1018: "🎉"
 };
 
 // Speciální odměny za vyfocení konkrétních vozů.
+// U vozidla 1723 jsou vlajky dvě samostatně vybíratelné odměny.
 const SPECIAL_VEHICLE_REWARDS = [
   { number: "1823", id: "special_1823", name: "📱" },
-  { number: "1723", id: "special_1723", name: "🚩 a 🏳" },
+  { number: "1723", id: "special_1723_flag", name: "🚩" },
+  { number: "1723", id: "special_1723_white", name: "🏳" },
   { number: "1018", id: "special_1018", name: "🎉" }
 ];
 
@@ -54,7 +56,12 @@ function loadProfile() {
     profile.accessory = "none";
   }
   if (!Array.isArray(profile.specialRewards)) profile.specialRewards = [];
-  profile.specialRewards = profile.specialRewards.filter(id =>
+  // Zpětná kompatibilita: starý společný doplněk 1723 převedeme na oba samostatné.
+  if (profile.specialRewards.includes("special_1723")) {
+    profile.specialRewards = profile.specialRewards.filter(id => id !== "special_1723");
+    profile.specialRewards.push("special_1723_flag", "special_1723_white");
+  }
+  profile.specialRewards = [...new Set(profile.specialRewards)].filter(id =>
     SPECIAL_VEHICLE_REWARDS.some(reward => reward.id === id)
   );
 }
@@ -178,30 +185,33 @@ function grantSpecialVehicleReward(item) {
     return "";
   }
 
-  // Rozhoduje evidenční číslo z uloženého formuláře.
   const number = String(item.number || "").replace(/\D/g, "");
-  const reward = SPECIAL_VEHICLE_REWARDS.find(entry => entry.number === number);
-  if (!reward) return "";
+  const rewards = SPECIAL_VEHICLE_REWARDS.filter(entry => entry.number === number);
+  if (!rewards.length) return "";
 
-  if (!Array.isArray(profile.specialRewards)) {
-    profile.specialRewards = [];
-  }
+  if (!Array.isArray(profile.specialRewards)) profile.specialRewards = [];
 
-  // Každou speciální odměnu lze získat pouze jednou.
-  if (profile.specialRewards.includes(reward.id)) return "";
+  // Každý doplněk se odemyká samostatně a pouze jednou.
+  const newlyUnlocked = rewards.filter(reward =>
+    !profile.specialRewards.includes(reward.id)
+  );
+  if (!newlyUnlocked.length) return "";
 
-  profile.specialRewards.push(reward.id);
+  profile.specialRewards.push(...newlyUnlocked.map(reward => reward.id));
 
   try {
     saveProfile();
   } catch (error) {
-    profile.specialRewards = profile.specialRewards.filter(id => id !== reward.id);
+    profile.specialRewards = profile.specialRewards.filter(
+      id => !newlyUnlocked.some(reward => reward.id === id)
+    );
     throw error;
   }
 
-  const wording = reward.id === "special_1723"
-    ? `kosmetické doplňky: ${reward.name}`
-    : `kosmetický doplněk: ${reward.name}`;
+  const names = newlyUnlocked.map(reward => reward.name);
+  const wording = names.length > 1
+    ? `kosmetické doplňky: ${names.join(" a ")}`
+    : `kosmetický doplněk: ${names[0]}`;
 
   return `Za vyfocení speciálního vozidla získáváte ${wording}.`;
 }
