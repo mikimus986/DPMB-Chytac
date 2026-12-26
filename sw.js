@@ -1,9 +1,10 @@
-const CACHE = "dpmb-chytac-v8";
+const CACHE = "dpmb-chytac-v9";
 const ASSETS = [
   "./",
   "./index.html",
   "./style.css",
   "./app.js",
+  "./vehicle-catalog.js",
   "./config.js",
   "./manifest.webmanifest"
 ];
