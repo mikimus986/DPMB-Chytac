@@ -1571,11 +1571,9 @@ $("recordForm").addEventListener("submit", async e => {
   const place = $("place").value.trim();
 
   try {
-    const resolvedGeo = await resolvePlaceCoordinates(
-      place,
-      geo,
-      $("locationStatus")
-    );
+    // Uložení záznamu nesmí čekat na externí vyhledávání místa.
+    // Pokud už máme GPS polohu, uložíme ji ihned; název místa dohledáme až na pozadí.
+    const resolvedGeo = geo ? { ...geo } : null;
 
     const item = {
       id: Date.now(),
@@ -1632,8 +1630,8 @@ $("recordForm").addEventListener("submit", async e => {
     $("locationStatus").textContent = (place
       ? (
           resolvedGeo
-            ? "Místo bylo nalezeno a přidáno na mapu."
-            : "Záznam uložen. Místo se nepodařilo najít na mapě."
+            ? "GPS poloha byla uložena."
+            : "Záznam uložen. Místo se dohledává na mapě…"
         )
       : "Poloha je dobrovolná.") + publicMessage;
 
@@ -1643,6 +1641,31 @@ $("recordForm").addEventListener("submit", async e => {
     if (specialRewardMessage) {
       renderProfile();
       alert(specialRewardMessage);
+    }
+
+    // Geokódování běží až po uložení a nesmí zabránit přidání vozidla.
+    if (place && !resolvedGeo) {
+      resolvePlaceCoordinates(place, null, null)
+        .then(async found => {
+          if (!found) {
+            $("locationStatus").textContent =
+              "Vozidlo je uloženo, ale místo se nepodařilo najít na mapě." + publicMessage;
+            return;
+          }
+
+          const saved = records.find(record => record.id === item.id);
+          if (!saved) return;
+          saved.geo = found;
+          await dbPut(saved);
+          $("locationStatus").textContent =
+            "Vozidlo je uloženo a místo bylo přidáno na mapu." + publicMessage;
+          render();
+        })
+        .catch(error => {
+          console.warn("Dohledání místa na pozadí:", error);
+          $("locationStatus").textContent =
+            "Vozidlo je uloženo, ale místo se nepodařilo najít na mapě." + publicMessage;
+        });
     }
   } catch (err) {
     console.error(err);
