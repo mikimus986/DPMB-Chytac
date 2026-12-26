@@ -717,7 +717,19 @@ function showView(id) {
 
   window.scrollTo({ top: 0, behavior: "smooth" });
 
-  if (id === "mapView") setTimeout(renderMap, 100);
+  if (id === "mapView") {
+    // Leaflet musí dostat rozměry až poté, co se mapa zobrazí.
+    requestAnimationFrame(() => {
+      setTimeout(() => {
+        renderMap().catch(error => {
+          console.error("Zobrazení mapy:", error);
+          const target = $("map");
+          if (target) target.innerHTML = '<div class="map-message">Mapu se nepodařilo načíst. Zkontroluj připojení a zkus sekci otevřít znovu.</div>';
+        });
+      }, 180);
+    });
+  }
+  if (id === "statsView") renderStats();
   if (id === "profileView") renderProfile();
   if (id === "weeklyChallengesView") renderWeeklyChallenges();
 }
@@ -1599,6 +1611,15 @@ function renderWeeklyChallenges() {
       <small class="weekly-progress-text">${progress} / ${goal}</small>`;
     target.appendChild(card);
   });
+}
+
+function renderStats() {
+  // Statistiky se přepočítají při každém otevření této sekce.
+  const safeRecords = Array.isArray(records) ? records : [];
+  $("tramCount").textContent = safeRecords.filter(r => r.type === "Tramvaj").length;
+  $("trolleyCount").textContent = safeRecords.filter(r => r.type === "Trolejbus").length;
+  $("busCount").textContent = safeRecords.filter(r => r.type === "Autobus").length;
+  $("statsUnique").textContent = uniqueVehicleCount();
 }
 
 function render() {
