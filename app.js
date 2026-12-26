@@ -719,7 +719,6 @@ function showView(id) {
 
   if (id === "mapView") setTimeout(renderMap, 100);
   if (id === "profileView") renderProfile();
-  if (id === "catalogAdminView" && catalogAdminToken) loadCatalogAdminRows();
 }
 
 async function migrateLegacyRecords() {
