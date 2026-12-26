@@ -139,6 +139,45 @@
       <div class="section-heading"><h2>Kosmetické odměny</h2></div>
       <div id="rewardList" class="reward-list"></div>
       <p class="hint">Běžné odměny získáváš za počet různých vozidel. Speciální doplňky získáš vyfocením určených evidenčních čísel. Každou speciální odměnu lze získat pouze jednou.</p>
+      <button class="secondary big" type="button" data-go="catalogAdminView">⚙ Správa katalogu vozidel</button>
+    </section>
+
+    <section class="view" id="catalogAdminView">
+      <div class="page-heading"><p class="eyebrow">SPRÁVA DATABÁZE</p><h1>Katalog vozidel</h1><p class="muted">Opravuj a doplňuj společný seznam modelů, výrobců a evidenčních čísel.</p></div>
+      <div class="form-card">
+        <h2>Ověření správce</h2>
+        <p class="hint">Správa je chráněná soukromým klíčem. Klíč zadávej pouze do této aplikace a nikomu ho neposílej.</p>
+        <form id="catalogAdminLoginForm">
+          <label>Administrační klíč
+            <input id="catalogAdminTokenInput" type="password" autocomplete="off" required placeholder="Vlož soukromý klíč">
+          </label>
+          <button class="primary big" type="submit">Odemknout správu</button>
+        </form>
+        <p id="catalogAdminStatus" class="hint" role="status" aria-live="polite"></p>
+      </div>
+      <div id="catalogEditorPanel" hidden>
+        <form id="catalogEditorForm" class="form-card">
+          <h2 id="catalogEditorTitle">Přidat položku katalogu</h2>
+          <input id="catalogEditId" type="hidden">
+          <label>Typ vozidla
+            <select id="catalogEditType" required><option>Tramvaj</option><option>Trolejbus</option><option>Autobus</option></select>
+          </label>
+          <label>Výrobce<input id="catalogEditManufacturer" required maxlength="80" placeholder="Např. Škoda"></label>
+          <label>Model<input id="catalogEditModel" required maxlength="100" placeholder="Např.  Škoda  ForCity"></label>
+          <label>Evidenční číslo <small class="field-hint">Nepovinné – jednu modelovou řadu můžeš mít i bez konkrétního čísla.</small>
+            <input id="catalogEditNumber" inputmode="numeric" maxlength="12" placeholder="Např. 1901">
+          </label>
+          <label>Stav vozidla
+            <select id="catalogEditStatus"><option value="active">Aktivní</option><option value="retired">Vyřazené / historické</option></select>
+          </label>
+          <div class="photo-actions">
+            <button class="primary big" type="submit">Uložit položku</button>
+            <button class="secondary big" type="button" id="catalogEditorCancel">Zrušit úpravu</button>
+          </div>
+        </form>
+        <div class="section-heading"><h2>Položky katalogu</h2><button class="text-btn" type="button" id="catalogReloadButton">Obnovit</button></div>
+        <div id="catalogAdminList" class="record-list empty">Načítám katalog…</div>
+      </div>
     </section>
 
     <section class="view" id="mapView">
