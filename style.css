@@ -94,3 +94,8 @@ main{max-width:680px;margin:auto;padding:20px 17px 30px}.view{display:none}.view
 .weekly-progress span{display:block;height:100%;background:var(--red);border-radius:20px}
 .weekly-challenge-card.completed .weekly-progress span{background:#39834b}
 .weekly-progress-text{display:block;text-align:right;font-size:11px;color:var(--muted);margin-top:6px}
+
+
+/* Rámečky avatara a odměny za týdenní výzvy */
+.avatar-preview{border:5px solid #c0c0c0;transition:border-color .2s,box-shadow .2s}
+.weekly-reward-notice{margin:4px 0 0;padding:12px 14px;border:1px solid #d8ad55;border-radius:13px;background:#fffaf0;color:#6b4c12;font-size:12px;font-weight:700}
