@@ -58,16 +58,15 @@ function loadProfile() {
   }
   if (!Array.isArray(profile.specialRewards)) profile.specialRewards = [];
 
-  // Migrace staré společné odměny za vůz 1723 na dva samostatné doplňky.
-  if (profile.specialRewards.includes("special_1723")) {
-    profile.specialRewards = profile.specialRewards.filter(id => id !== "special_1723");
-    profile.specialRewards.push("special_1723_flag", "special_1723_white");
+  // Starý společný doplněk 1723 odstraníme. Nové samostatné odměny 🚩 a 🏳
+  // zůstávají nedotčené; starý záznam už se nikomu nepřevádí.
+  const filteredRewards = profile.specialRewards.filter(id => id !== "special_1723");
+  if (filteredRewards.length !== profile.specialRewards.length) {
+    profile.specialRewards = filteredRewards;
     migrated = true;
   }
-  // Starší verze mohla mít společný doplněk uložený přímo jako vybavený.
   if (profile.accessory === "special_1723") {
-    profile.accessory = "special_1723_flag";
-    profile.specialRewards.push("special_1723_flag", "special_1723_white");
+    profile.accessory = "none";
     migrated = true;
   }
 
@@ -77,7 +76,6 @@ function loadProfile() {
   );
   if (before !== JSON.stringify(profile.specialRewards)) migrated = true;
 
-  // Migraci uložíme hned, aby se po dalším spuštění znovu neztratila.
   if (migrated) saveProfile();
 }
 
