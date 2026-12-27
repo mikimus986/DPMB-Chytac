@@ -294,6 +294,7 @@ function renderProfile() {
   const accessorySelect = $("avatarAccessory");
   const current = profile.accessory;
 
+  // Všechny odemčené doplňky, včetně týdenní medaile, patří do jednoho výběru.
   accessorySelect.innerHTML = '<option value="none">Bez doplňku</option>';
 
   unlocked.filter(r => r.id !== "basic").forEach(reward => {
@@ -311,21 +312,18 @@ function renderProfile() {
       accessorySelect.appendChild(option);
     });
 
-  accessorySelect.value = unlockedAccessoryIds().includes(current) ? current : "none";
-
-  $("profileUsername").value = profile.username;
-  $("avatarStyle").value = profile.avatar;
-  $("avatarColor").value = profile.color;
-  $("avatarAccessory").value = accessorySelect.value;
-
   if (profile.specialRewards.includes(WEEKLY_MEDAL_ID)) {
     const option = document.createElement("option");
     option.value = WEEKLY_MEDAL_ID;
     option.textContent = "🎖 Týdenní medaile";
     accessorySelect.appendChild(option);
-    if (profile.accessory === WEEKLY_MEDAL_ID) accessorySelect.value = WEEKLY_MEDAL_ID;
-    $("avatarAccessory").value = accessorySelect.value;
   }
+
+  accessorySelect.value = unlockedAccessoryIds().includes(current) ? current : "none";
+  $("profileUsername").value = profile.username;
+  $("avatarStyle").value = profile.avatar;
+  $("avatarColor").value = profile.color;
+  $("avatarAccessory").value = accessorySelect.value;
 
   const frameSelect = $("avatarFrame");
   if (frameSelect) {
