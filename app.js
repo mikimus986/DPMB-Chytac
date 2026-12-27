@@ -28,9 +28,29 @@ const REWARDS = [
 
 const AVATARS = ["🚋", "🚎", "🚌", "🚍", "🚉", "🚦", "🚏", "🚲"];
 
+const AVATAR_FRAMES = [
+  { id: "silver", name: "Stříbrný", color: "#c0c0c0" },
+  { id: "gold", name: "Zlatý", color: "#d8ad55" },
+  { id: "blue", name: "Modrý", color: "#2878c8" },
+  { id: "green", name: "Zelený", color: "#369653" },
+  { id: "red", name: "Červený", color: "#d63838" },
+  { id: "brown", name: "Hnědý", color: "#895b3c" },
+  { id: "purple", name: "Fialový", color: "#8752c7" },
+  { id: "dark_blue", name: "Tmavě modrý", color: "#183b70" },
+  { id: "pink", name: "Růžový", color: "#e879ad" },
+  { id: "black", name: "Černý", color: "#242424" },
+  { id: "orange", name: "Oranžový", color: "#e8872c" },
+  { id: "yellow", name: "Žlutý", color: "#f0d43a" },
+  { id: "dark_yellow", name: "Tmavě žlutý", color: "#b69a16" },
+  { id: "cyan", name: "Azurový", color: "#24b8c5" },
+  { id: "burgundy", name: "Vínový", color: "#781f3b" }
+];
+const WEEKLY_MEDAL_ID = "weekly_medal";
+
 const ACCESSORY_ICONS = {
   none: "", cap: "🧢", uniform: "👔", gold: "🏅", dp: "🚍", legend: "⭐",
-  special_1823: "📱", special_1723_flag: "🚩", special_1723_white: "🏳", special_1018: "🎉"
+  special_1823: "📱", special_1723_flag: "🚩", special_1723_white: "🏳", special_1018: "🎉",
+  weekly_medal: "🎖"
 };
 
 // Speciální odměny za vyfocení konkrétních vozů.
@@ -57,6 +77,21 @@ function loadProfile() {
     profile.accessory = "none";
   }
   if (!Array.isArray(profile.specialRewards)) profile.specialRewards = [];
+  if (!Array.isArray(profile.frameRewards)) {
+    profile.frameRewards = ["silver"];
+    migrated = true;
+  }
+  if (!profile.frameRewards.includes("silver")) {
+    profile.frameRewards.unshift("silver");
+    migrated = true;
+  }
+  profile.frameRewards = [...new Set(profile.frameRewards)].filter(id =>
+    AVATAR_FRAMES.some(frame => frame.id === id)
+  );
+  if (!AVATAR_FRAMES.some(frame => frame.id === profile.avatarFrame && profile.frameRewards.includes(frame.id))) {
+    profile.avatarFrame = "silver";
+    migrated = true;
+  }
 
   // Starý společný doplněk 1723 odstraníme. Nové samostatné odměny 🚩 a 🏳
   // zůstávají nedotčené; starý záznam už se nikomu nepřevádí.
@@ -72,7 +107,7 @@ function loadProfile() {
 
   const before = JSON.stringify(profile.specialRewards);
   profile.specialRewards = [...new Set(profile.specialRewards)].filter(id =>
-    SPECIAL_VEHICLE_REWARDS.some(reward => reward.id === id)
+    SPECIAL_VEHICLE_REWARDS.some(reward => reward.id === id) || id === WEEKLY_MEDAL_ID
   );
   if (before !== JSON.stringify(profile.specialRewards)) migrated = true;
 
@@ -239,6 +274,9 @@ function renderAvatar() {
   icon.textContent = profile.avatar;
   accessory.textContent = ACCESSORY_ICONS[profile.accessory] || "";
   preview.style.background = profile.color;
+  const frame = AVATAR_FRAMES.find(item => item.id === profile.avatarFrame) || AVATAR_FRAMES[0];
+  preview.style.border = `5px solid ${frame.color}`;
+  preview.style.boxShadow = `inset 0 -7px 0 #00000012, 0 0 0 2px ${frame.color}33`;
   $("accountName").textContent = profile.username || "Hráč";
 }
 
@@ -280,6 +318,50 @@ function renderProfile() {
   $("avatarColor").value = profile.color;
   $("avatarAccessory").value = accessorySelect.value;
 
+  if (profile.specialRewards.includes(WEEKLY_MEDAL_ID)) {
+    const option = document.createElement("option");
+    option.value = WEEKLY_MEDAL_ID;
+    option.textContent = "🎖 Týdenní medaile";
+    accessorySelect.appendChild(option);
+    if (profile.accessory === WEEKLY_MEDAL_ID) accessorySelect.value = WEEKLY_MEDAL_ID;
+    $("avatarAccessory").value = accessorySelect.value;
+  }
+
+  const frameSelect = $("avatarFrame");
+  if (frameSelect) {
+    frameSelect.innerHTML = "";
+    AVATAR_FRAMES.filter(frame => profile.frameRewards.includes(frame.id)).forEach(frame => {
+      const option = document.createElement("option");
+      option.value = frame.id;
+      option.textContent = frame.name + " rámeček";
+      frameSelect.appendChild(option);
+    });
+    frameSelect.value = profile.frameRewards.includes(profile.avatarFrame) ? profile.avatarFrame : "silver";
+    $("avatarFrame").value = frameSelect.value;
+  }
+
+  const frameList = $("frameRewardList");
+  if (frameList) {
+    frameList.innerHTML = "";
+    AVATAR_FRAMES.forEach(frame => {
+      const owned = profile.frameRewards.includes(frame.id);
+      const row = document.createElement("div");
+      row.className = `reward-row${owned ? " unlocked" : " locked"}`;
+      row.innerHTML = `
+        <span class="reward-icon" style="border:4px solid ${frame.color};border-radius:50%;background:#fff"></span>
+        <span class="reward-copy"><strong>${frame.name} rámeček</strong>
+          <small>${frame.id === "silver" ? "Dostupný od začátku" : "Za splnění všech 3 týdenních výzev"}</small>
+        </span>
+        <span class="reward-state">${owned ? "Odemčeno ✓" : "🔒"}</span>`;
+      frameList.appendChild(row);
+    });
+    const medalOwned = profile.specialRewards.includes(WEEKLY_MEDAL_ID);
+    const medal = document.createElement("div");
+    medal.className = `reward-row${medalOwned ? " unlocked" : " locked"}`;
+    medal.innerHTML = `<span class="reward-icon">🎖</span><span class="reward-copy"><strong>Týdenní medaile</strong><small>Za splnění všech výzev po získání všech barevných rámečků</small></span><span class="reward-state">${medalOwned ? "Odemčeno ✓" : "🔒"}</span>`;
+    frameList.appendChild(medal);
+  }
+
   const rewardList = $("rewardList");
   rewardList.innerHTML = "";
 
@@ -312,11 +394,12 @@ function renderProfile() {
   renderAvatar();
 }
 
-["avatarStyle", "avatarColor", "avatarAccessory"].forEach(id => {
+["avatarStyle", "avatarColor", "avatarAccessory", "avatarFrame"].forEach(id => {
   $(id).addEventListener("change", () => {
     profile.avatar = $("avatarStyle").value;
     profile.color = $("avatarColor").value;
     profile.accessory = $("avatarAccessory").value;
+    profile.avatarFrame = $("avatarFrame").value || "silver";
     renderAvatar();
   });
 });
@@ -335,6 +418,7 @@ $("profileForm").addEventListener("submit", event => {
   profile.avatar = $("avatarStyle").value;
   profile.color = $("avatarColor").value;
   profile.accessory = $("avatarAccessory").value;
+  profile.avatarFrame = $("avatarFrame").value || "silver";
 
   saveProfile();
   renderProfile();
@@ -1547,7 +1631,35 @@ function getWeeklyChallengeState() {
     localStorage.setItem(playerKey, JSON.stringify(saved));
   }
 
-  return { ...saved, monday, available };
+  return { ...saved, monday, available, playerKey };
+}
+
+function awardWeeklyChallengeReward(state) {
+  if (state.rewardClaimed) return "";
+  const owned = new Set(profile.frameRewards || ["silver"]);
+  const remaining = AVATAR_FRAMES.filter(frame => frame.id !== "silver" && !owned.has(frame.id));
+  let message = "";
+
+  if (remaining.length) {
+    const reward = remaining[Math.floor(Math.random() * remaining.length)];
+    profile.frameRewards = [...owned, reward.id];
+    message = `Za splnění všech týdenních výzev získáváš ${reward.name.toLocaleLowerCase("cs")} rámeček avatara!`;
+  } else if (!profile.specialRewards.includes(WEEKLY_MEDAL_ID)) {
+    profile.specialRewards.push(WEEKLY_MEDAL_ID);
+    message = "Máš všechny barevné rámečky! Za další splnění týdenních výzev získáváš doplněk 🎖.";
+  } else {
+    message = "Všechny barevné rámečky i týdenní medaili už máš. Výzvy jsou splněné!";
+  }
+
+  state.rewardClaimed = true;
+  localStorage.setItem(state.playerKey, JSON.stringify({
+    weekKey: state.weekKey,
+    challengeIds: state.challengeIds,
+    rewardClaimed: true
+  }));
+  saveProfile();
+  renderProfile();
+  return message;
 }
 
 function getChallengeManufacturer(model) {
@@ -1619,9 +1731,16 @@ function renderWeeklyChallenges() {
   }
   target.className = "weekly-challenge-list";
   target.innerHTML = "";
-  selected.forEach(challenge => {
-    const progress = getWeeklyChallengeProgress(challenge, weekRecords);
-    const goal = Number(challenge.target);
+  const completion = selected.map(challenge => ({
+    challenge,
+    progress: getWeeklyChallengeProgress(challenge, weekRecords),
+    goal: Number(challenge.target)
+  }));
+  const allDone = selected.length === 3 && completion.every(item => item.progress >= item.goal);
+  let rewardMessage = "";
+  if (allDone && !state.rewardClaimed) rewardMessage = awardWeeklyChallengeReward(state);
+
+  completion.forEach(({ challenge, progress, goal }) => {
     const done = progress >= goal;
     const percent = Math.min(100, Math.round(progress / goal * 100));
     const card = document.createElement("article");
@@ -1634,6 +1753,13 @@ function renderWeeklyChallenges() {
       <small class="weekly-progress-text">${progress} / ${goal}</small>`;
     target.appendChild(card);
   });
+  if (allDone) {
+    const reward = document.createElement("p");
+    reward.className = "weekly-reward-notice";
+    reward.textContent = "Všechny 3 výzvy jsou splněné. Týdenní odměna byla vyzvednuta.";
+    target.appendChild(reward);
+  }
+  if (rewardMessage) alert(rewardMessage);
 }
 
 function renderStats() {
