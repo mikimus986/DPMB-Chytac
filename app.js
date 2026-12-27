@@ -355,11 +355,6 @@ function renderProfile() {
         <span class="reward-state">${owned ? "Odemčeno ✓" : "🔒"}</span>`;
       frameList.appendChild(row);
     });
-    const medalOwned = profile.specialRewards.includes(WEEKLY_MEDAL_ID);
-    const medal = document.createElement("div");
-    medal.className = `reward-row${medalOwned ? " unlocked" : " locked"}`;
-    medal.innerHTML = `<span class="reward-icon">🎖</span><span class="reward-copy"><strong>Týdenní medaile</strong><small>Za splnění všech výzev po získání všech barevných rámečků</small></span><span class="reward-state">${medalOwned ? "Odemčeno ✓" : "🔒"}</span>`;
-    frameList.appendChild(medal);
   }
 
   const rewardList = $("rewardList");
@@ -390,6 +385,12 @@ function renderProfile() {
       <span class="reward-state">${isUnlocked ? "Odemčeno ✓" : "🔒"}</span>`;
     rewardList.appendChild(row);
   });
+
+  const medalOwned = profile.specialRewards.includes(WEEKLY_MEDAL_ID);
+  const medal = document.createElement("div");
+  medal.className = `reward-row${medalOwned ? " unlocked" : " locked"}`;
+  medal.innerHTML = `<span class="reward-icon">🎖</span><span class="reward-copy"><strong>Týdenní medaile</strong><small>Za splnění všech výzev po získání všech barevných rámečků</small></span><span class="reward-state">${medalOwned ? "Odemčeno ✓" : "🔒"}</span>`;
+  rewardList.appendChild(medal);
 
   renderAvatar();
 }
