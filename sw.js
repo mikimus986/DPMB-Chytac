@@ -1,4 +1,4 @@
-const CACHE = "dpmb-chytac-v22";
+const CACHE = "dpmb-chytac-v23";
 const ASSETS = [
   "./",
   "./index.html",
