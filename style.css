@@ -99,3 +99,25 @@ main{max-width:680px;margin:auto;padding:20px 17px 30px}.view{display:none}.view
 /* Rámečky avatara a odměny za týdenní výzvy */
 .avatar-preview{border:5px solid #c0c0c0;transition:border-color .2s,box-shadow .2s}
 .weekly-reward-notice{margin:4px 0 0;padding:12px 14px;border:1px solid #d8ad55;border-radius:13px;background:#fffaf0;color:#6b4c12;font-size:12px;font-weight:700}
+
+
+/* Připravovaný event SOR NS 18 – zatím pouze informační okno */
+.event-teaser{
+  position:relative;overflow:hidden;margin:18px 0 20px;padding:24px 22px;
+  border-radius:22px;color:#fff;background:linear-gradient(135deg,#174b82 0%,#236eaa 58%,#164675 100%);
+  box-shadow:0 12px 28px #123b641c;
+}
+.event-teaser:before,.event-teaser:after{
+  content:"";position:absolute;border:1px solid #ffffff18;border-radius:50%;pointer-events:none;
+}
+.event-teaser:before{width:280px;height:280px;right:-105px;top:-155px}
+.event-teaser:after{width:210px;height:210px;right:-70px;top:-120px}
+.event-teaser .event-eyebrow{position:relative;margin:0 0 12px;color:#b9dafa;font-size:11px;font-weight:900;letter-spacing:2px}
+.event-teaser h2{position:relative;margin:0 0 12px;color:#fff;font-size:clamp(25px,6vw,34px);line-height:1.12}
+.event-teaser>p:not(.event-eyebrow){position:relative;max-width:620px;margin:0;color:#e8f2fc;font-size:15px;line-height:1.55}
+.event-status{
+  position:relative;display:inline-flex;align-items:center;justify-content:center;margin-top:22px;
+  min-height:48px;padding:0 25px;border-radius:13px;background:#d8ad55;color:#30220b;
+  font-size:15px;font-weight:900;letter-spacing:1.2px;
+}
+@media(min-width:700px){.event-teaser{padding:30px 34px}.event-teaser>p:not(.event-eyebrow){font-size:17px}}
