@@ -44,7 +44,7 @@ const AVATAR_FRAMES = [
   { id: "dark_yellow", name: "Tmavě žlutý", color: "#b69a16" },
   { id: "cyan", name: "Azurový", color: "#24b8c5" },
   { id: "burgundy", name: "Vínový", color: "#781f3b" },
-  { id: "sor_ns18_event", name: "ČervenoBílý", color: "#a51f2b", eventOnly: true }
+  { id: "sor_ns18_event", name: "ČervenoBílý", color: "#ff0000", eventOnly: true }
 ];
 const WEEKLY_MEDAL_ID = "weekly_medal";
 
@@ -278,7 +278,7 @@ function renderAvatar() {
   const frame = AVATAR_FRAMES.find(item => item.id === profile.avatarFrame) || AVATAR_FRAMES[0];
   if (frame.id === "sor_ns18_event") {
     preview.style.border = "5px solid transparent";
-    preview.style.borderImage = "linear-gradient(to bottom, #a51f2b 50%, #ffffff 50%) 1";
+    preview.style.borderImage = "linear-gradient(to bottom, #ff0000 50%, #ffffff 50%) 1";
     preview.style.boxShadow = "inset 0 -7px 0 #00000012, 0 0 0 2px #a51f2b33";
   } else {
     preview.style.borderImage = "none";
@@ -354,7 +354,7 @@ function renderProfile() {
       const row = document.createElement("div");
       row.className = `reward-row${owned ? " unlocked" : " locked"}`;
       row.innerHTML = `
-        <span class="reward-icon" style="border:4px solid ${frame.eventOnly ? "transparent" : frame.color};${frame.eventOnly ? "border-image:linear-gradient(to bottom,#a51f2b 50%,#ffffff 50%) 1;" : ""}border-radius:50%;background:#fff"></span>
+        <span class="reward-icon" style="border:4px solid ${frame.eventOnly ? "transparent" : frame.color};${frame.eventOnly ? "border-image:linear-gradient(to bottom,#ff0000 50%,#ffffff 50%) 1;" : ""}border-radius:50%;background:#fff"></span>
         <span class="reward-copy"><strong>${frame.name} rámeček</strong>
           <small>${frame.id === "silver" ? "Dostupný od začátku" : frame.eventOnly ? "Speciální odměna připravovaného eventu SOR NS 18 – zatím nelze získat" : "Za splnění všech 3 týdenních výzev"}</small>
         </span>
