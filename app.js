@@ -43,7 +43,8 @@ const AVATAR_FRAMES = [
   { id: "yellow", name: "Žlutý", color: "#f0d43a" },
   { id: "dark_yellow", name: "Tmavě žlutý", color: "#b69a16" },
   { id: "cyan", name: "Azurový", color: "#24b8c5" },
-  { id: "burgundy", name: "Vínový", color: "#781f3b" }
+  { id: "burgundy", name: "Vínový", color: "#781f3b" },
+  { id: "sor_ns18_event", name: "ČervenoBílý", color: "#a51f2b", eventOnly: true }
 ];
 const WEEKLY_MEDAL_ID = "weekly_medal";
 
@@ -275,8 +276,15 @@ function renderAvatar() {
   accessory.textContent = ACCESSORY_ICONS[profile.accessory] || "";
   preview.style.background = profile.color;
   const frame = AVATAR_FRAMES.find(item => item.id === profile.avatarFrame) || AVATAR_FRAMES[0];
-  preview.style.border = `5px solid ${frame.color}`;
-  preview.style.boxShadow = `inset 0 -7px 0 #00000012, 0 0 0 2px ${frame.color}33`;
+  if (frame.id === "sor_ns18_event") {
+    preview.style.border = "5px solid transparent";
+    preview.style.borderImage = "linear-gradient(to bottom, #a51f2b 50%, #ffffff 50%) 1";
+    preview.style.boxShadow = "inset 0 -7px 0 #00000012, 0 0 0 2px #a51f2b33";
+  } else {
+    preview.style.borderImage = "none";
+    preview.style.border = `5px solid ${frame.color}`;
+    preview.style.boxShadow = `inset 0 -7px 0 #00000012, 0 0 0 2px ${frame.color}33`;
+  }
   $("accountName").textContent = profile.username || "Hráč";
 }
 
@@ -346,9 +354,9 @@ function renderProfile() {
       const row = document.createElement("div");
       row.className = `reward-row${owned ? " unlocked" : " locked"}`;
       row.innerHTML = `
-        <span class="reward-icon" style="border:4px solid ${frame.color};border-radius:50%;background:#fff"></span>
+        <span class="reward-icon" style="border:4px solid ${frame.eventOnly ? "transparent" : frame.color};${frame.eventOnly ? "border-image:linear-gradient(to bottom,#a51f2b 50%,#ffffff 50%) 1;" : ""}border-radius:50%;background:#fff"></span>
         <span class="reward-copy"><strong>${frame.name} rámeček</strong>
-          <small>${frame.id === "silver" ? "Dostupný od začátku" : "Za splnění všech 3 týdenních výzev"}</small>
+          <small>${frame.id === "silver" ? "Dostupný od začátku" : frame.eventOnly ? "Speciální odměna připravovaného eventu SOR NS 18 – zatím nelze získat" : "Za splnění všech 3 týdenních výzev"}</small>
         </span>
         <span class="reward-state">${owned ? "Odemčeno ✓" : "🔒"}</span>`;
       frameList.appendChild(row);
@@ -1636,7 +1644,7 @@ function getWeeklyChallengeState() {
 function awardWeeklyChallengeReward(state) {
   if (state.rewardClaimed) return "";
   const owned = new Set(profile.frameRewards || ["silver"]);
-  const remaining = AVATAR_FRAMES.filter(frame => frame.id !== "silver" && !owned.has(frame.id));
+  const remaining = AVATAR_FRAMES.filter(frame => frame.id !== "silver" && !frame.eventOnly && !owned.has(frame.id));
   let message = "";
 
   if (remaining.length) {
