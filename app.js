@@ -1554,7 +1554,7 @@ function card(r) {
   el.className = "record";
 
   const media = r.photo
-    ? `<img src="${r.photo}" alt="Fotografie vozidla">`
+    ? `<button class="record-photo-btn" type="button" aria-label="Zobrazit fotografii vozidla"><img src="${escapeHtml(r.photo)}" alt="Fotografie vozidla"></button>`
     : `<div class="placeholder">🚌</div>`;
 
   const place = r.geo
@@ -1575,6 +1575,9 @@ function card(r) {
     </div>
   `;
 
+  const photoButton = el.querySelector(".record-photo-btn");
+  if (photoButton) photoButton.onclick = () => openPhoto(r);
+
   el.querySelector(".edit-btn").onclick = () => openEdit(r);
 
   el.querySelector(".delete-btn").onclick = async () => {
@@ -1589,6 +1592,23 @@ function card(r) {
 
   return el;
 }
+
+function openPhoto(record) {
+  if (!record || typeof record.photo !== "string" || !record.photo.startsWith("data:image/")) return;
+  const dialog = $("photoDialog");
+  const image = $("photoDialogImage");
+  if (!dialog || !image) return;
+  image.src = record.photo;
+  image.alt = `Fotografie vozidla ${record.number || ""}`.trim();
+  $("photoDialogTitle").textContent = [record.number, record.model].filter(Boolean).join(" · ") || "Fotografie vozidla";
+  if (typeof dialog.showModal === "function") dialog.showModal();
+  else dialog.setAttribute("open", "");
+}
+
+$("closePhotoDialog").onclick = () => $("photoDialog").close();
+$("photoDialog").addEventListener("click", event => {
+  if (event.target === $("photoDialog")) $("photoDialog").close();
+});
 
 function fillList(node, arr, empty) {
   node.innerHTML = "";
