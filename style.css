@@ -121,3 +121,14 @@ main{max-width:680px;margin:auto;padding:20px 17px 30px}.view{display:none}.view
   font-size:15px;font-weight:900;letter-spacing:1.2px;
 }
 @media(min-width:700px){.event-teaser{padding:30px 34px}.event-teaser>p:not(.event-eyebrow){font-size:17px}}
+
+
+/* Rozkliknutí fotografií uložených vozidel */
+.record-photo-btn{flex:0 0 68px;width:68px;height:68px;padding:0;border:0;border-radius:11px;overflow:hidden;background:#eee;cursor:zoom-in}
+.record-photo-btn img{display:block;width:100%;height:100%;object-fit:cover;border-radius:11px}
+.photo-dialog{width:min(920px,calc(100% - 24px));max-width:920px;max-height:92vh;padding:14px;background:#171717;color:#fff;overflow:auto}
+.photo-dialog::backdrop{background:#000d}
+.photo-dialog-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.photo-dialog-heading h2{font:700 15px 'DM Sans',sans-serif;margin:0;overflow-wrap:anywhere}
+.photo-dialog .text-btn{color:#fff;flex:0 0 auto}
+.photo-dialog img{display:block;width:100%;height:auto;max-height:calc(92vh - 75px);object-fit:contain;border-radius:9px}
