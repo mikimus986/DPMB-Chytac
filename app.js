@@ -1575,8 +1575,14 @@ function card(r) {
     </div>
   `;
 
-  const photoButton = el.querySelector(".record-photo-btn");
-  if (photoButton) photoButton.onclick = () => openPhoto(r);
+  el.addEventListener("click", event => {
+    const photoButton = event.target.closest(".record-photo-btn");
+    if (photoButton) {
+      event.preventDefault();
+      event.stopPropagation();
+      openPhoto(r);
+    }
+  });
 
   el.querySelector(".edit-btn").onclick = () => openEdit(r);
 
@@ -1594,20 +1600,31 @@ function card(r) {
 }
 
 function openPhoto(record) {
-  if (!record || typeof record.photo !== "string" || !record.photo.startsWith("data:image/")) return;
+  if (!record || typeof record.photo !== "string" || !record.photo.startsWith("data:image/")) {
+    alert("U tohoto záznamu není uložená fotografie.");
+    return;
+  }
   const dialog = $("photoDialog");
   const image = $("photoDialogImage");
-  if (!dialog || !image) return;
+  if (!dialog || !image) {
+    alert("Zobrazení fotografie se nepodařilo načíst. Aktualizuj aplikaci.");
+    return;
+  }
   image.src = record.photo;
   image.alt = `Fotografie vozidla ${record.number || ""}`.trim();
   $("photoDialogTitle").textContent = [record.number, record.model].filter(Boolean).join(" · ") || "Fotografie vozidla";
+  if (dialog.open) dialog.close();
   if (typeof dialog.showModal === "function") dialog.showModal();
   else dialog.setAttribute("open", "");
 }
 
-$("closePhotoDialog").onclick = () => $("photoDialog").close();
-$("photoDialog").addEventListener("click", event => {
-  if (event.target === $("photoDialog")) $("photoDialog").close();
+document.addEventListener("click", event => {
+  if (event.target.closest("#closePhotoDialog")) {
+    $("photoDialog").close();
+  }
+  if (event.target === $("photoDialog")) {
+    $("photoDialog").close();
+  }
 });
 
 function fillList(node, arr, empty) {
