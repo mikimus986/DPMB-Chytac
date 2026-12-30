@@ -278,11 +278,13 @@ function renderAvatar() {
   const frame = AVATAR_FRAMES.find(item => item.id === profile.avatarFrame) || AVATAR_FRAMES[0];
   if (frame.id === "sor_ns18_event") {
     preview.style.border = "5px solid transparent";
-    preview.style.borderImage = "linear-gradient(to bottom, #ff0000 50%, #ffffff 50%) 1";
-    preview.style.boxShadow = "inset 0 -7px 0 #00000012, 0 0 0 2px #a51f2b33";
+    preview.style.borderImage = "none";
+    preview.style.background = `linear-gradient(${profile.color}, ${profile.color}) padding-box, repeating-conic-gradient(#ff0000 0deg 45deg, #d6d6d6 45deg 90deg) border-box`;
+    preview.style.boxShadow = "inset 0 -7px 0 #00000012, 0 0 0 2px #77777733";
   } else {
     preview.style.borderImage = "none";
     preview.style.border = `5px solid ${frame.color}`;
+    preview.style.background = profile.color;
     preview.style.boxShadow = `inset 0 -7px 0 #00000012, 0 0 0 2px ${frame.color}33`;
   }
   $("accountName").textContent = profile.username || "Hráč";
@@ -354,7 +356,7 @@ function renderProfile() {
       const row = document.createElement("div");
       row.className = `reward-row${owned ? " unlocked" : " locked"}`;
       row.innerHTML = `
-        <span class="reward-icon" style="border:4px solid ${frame.eventOnly ? "transparent" : frame.color};${frame.eventOnly ? "border-image:linear-gradient(to bottom,#ff0000 50%,#ffffff 50%) 1;" : ""}border-radius:50%;background:#fff"></span>
+        <span class="reward-icon" style="border:4px solid ${frame.eventOnly ? "transparent" : frame.color};${frame.eventOnly ? "background:linear-gradient(#fff,#fff) padding-box,repeating-conic-gradient(#ff0000 0deg 45deg,#d6d6d6 45deg 90deg) border-box;" : "background:#fff;"}border-radius:50%"></span>
         <span class="reward-copy"><strong>${frame.name} rámeček</strong>
           <small>${frame.id === "silver" ? "Dostupný od začátku" : frame.eventOnly ? "Speciální odměna připravovaného eventu SOR NS 18 – zatím nelze získat" : "Za splnění všech 3 týdenních výzev"}</small>
         </span>
