@@ -185,6 +185,10 @@
     <button class="nav-item" data-view="statsView"><span>▥</span>Statistiky</button>
     <button class="nav-item" data-view="profileView"><span>👤</span>Profil</button>
   </nav>
+  <dialog id="photoDialog" class="photo-dialog">
+    <div class="photo-dialog-heading"><h2 id="photoDialogTitle">Fotografie vozidla</h2><button type="button" class="text-btn" id="closePhotoDialog">Zavřít</button></div>
+    <img id="photoDialogImage" alt="Fotografie uloženého vozidla">
+  </dialog>
   <dialog id="editDialog" class="edit-dialog">
     <form id="editForm" class="form-card">
       <div class="dialog-heading"><h2>Upravit spatření</h2><button type="button" class="text-btn" id="closeEdit">Zavřít</button></div>
@@ -208,6 +212,6 @@
   <script src="config.js"></script>
   <script src="vehicle-catalog.js"></script>
   <script src="weekly-challenges.js"></script>
-  <script src="app.js?v=25"></script>
+  <script src="app.js?v=26"></script>
 </body>
 </html>
