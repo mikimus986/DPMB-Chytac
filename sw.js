@@ -1,9 +1,9 @@
-const CACHE = "dpmb-chytac-v24";
+const CACHE = "dpmb-chytac-v25";
 const ASSETS = [
   "./",
   "./index.html",
   "./style.css",
-  "./app.js",
+  "./app.js?v=25",
   "./vehicle-catalog.js",
   "./weekly-challenges.js",
   "./config.js",
